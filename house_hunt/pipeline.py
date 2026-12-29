@@ -1,0 +1,157 @@
+"""Scrape Rightmove into the database, then score and rank everything."""
+from __future__ import annotations
+
+import csv
+import sqlite3
+from collections import Counter
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from . import db, scoring
+from .rightmove import Client, Gone, ParseError, fetch_detail, fetch_search, parse_listing
+
+CHANNELS = ("buy", "rent")
+EXCLUDED_TYPES = {"house share", "flat share", "retirement property", "park home", "mobile home"}
+COMPARE_WINDOW_DAYS = 180  # how far back removed listings still count as comparables
+
+
+def today_uk() -> date:
+    return datetime.now(ZoneInfo("Europe/London")).date()
+
+
+def load_notes(path: Path) -> dict[int, dict]:
+    """Your own verdicts: id, status (shortlist | viewed | rejected), note."""
+    if not path.exists():
+        return {}
+    with path.open(newline="") as fh:
+        return {int(r["id"]): r for r in csv.DictReader(fh) if (r.get("id") or "").strip().isdigit()}
+
+
+def keep(item: dict, cfg: dict) -> bool:
+    if item["price"] is None or item["students"]:
+        return False
+    if (item["property_type"] or "").lower() in EXCLUDED_TYPES:
+        return False
+    if item["auction"] and cfg.get("exclude_auctions"):
+        return False
+    return item["price"] <= cfg["max_price"]
+
+
+def exclusion(detail: dict, channel: str) -> str | None:
+    if detail["shared_ownership"]:
+        return "shared ownership"
+    if detail["retirement"]:
+        return "retirement"
+    if channel == "rent" and (detail.get("let_type") or "").lower().startswith("short"):
+        return "short let"
+    return None
+
+
+def apply_tenure_rule(conn: sqlite3.Connection, cfg: dict) -> None:
+    """Freehold only: drop anything known to be something else. Tenure not stated stays in, flagged."""
+    conn.execute("UPDATE listings SET excluded = NULL WHERE excluded = 'not freehold'")
+    if cfg["buy"].get("freehold_only"):
+        conn.execute("UPDATE listings SET excluded = 'not freehold' WHERE channel = 'buy' AND excluded IS NULL "
+                     "AND tenure IS NOT NULL AND UPPER(tenure) <> 'FREEHOLD'")
+
+
+def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | None = None) -> dict:
+    client = Client()
+    day = today.isoformat()
+    summary = {}
+    for channel in CHANNELS:
+        raws, result_count = fetch_search(client, channel, cfg["location"], cfg[channel])
+        items = [i for i in (parse_listing(r, channel) for r in raws) if keep(i, cfg[channel])]
+        events = Counter(db.upsert_from_search(conn, item, day) for item in items)
+
+        # Only trust "it has gone" when the search came back whole.
+        removed: list[int] = []
+        if len(raws) >= 0.8 * result_count:
+            removed = db.mark_removed(conn, channel, {i["id"] for i in items}, day)
+        else:
+            print(f"[{channel}] got {len(raws)} of {result_count} results: not marking anything removed")
+
+        apply_tenure_rule(conn, cfg)
+        todo = [r["id"] for r in conn.execute(
+            "SELECT id FROM listings WHERE channel = ? AND status = 'active' AND detail_fetched_at IS NULL "
+            "AND excluded IS NULL "
+            "ORDER BY first_seen DESC, id DESC", (channel,))]
+        failed = 0
+        for listing_id in todo[:max_details]:
+            try:
+                detail = fetch_detail(client, listing_id)
+            except (Gone, ParseError, RuntimeError, OSError) as exc:
+                failed += 1
+                print(f"[{channel}] {listing_id}: no detail ({exc})")
+                continue
+            db.apply_detail(conn, listing_id, detail, day)
+            conn.execute("UPDATE listings SET excluded = ? WHERE id = ?", (exclusion(detail, channel), listing_id))
+        conn.commit()
+
+        for listing_id in removed:
+            conn.execute("UPDATE listings SET removed_reason = ? WHERE id = ?",
+                         (removal_reason(client, listing_id), listing_id))
+
+        conn.execute("INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?)",
+                     (datetime.now(ZoneInfo("Europe/London")).isoformat(timespec="seconds"), channel,
+                      len(items), events["new"], events["price_change"], len(removed)))
+        conn.commit()
+        summary[channel] = {"fetched": f"{len(raws)} of {result_count}", "found": len(items), "new": events["new"], "price_changes": events["price_change"],
+                            "relisted": events["relisted"], "removed": len(removed),
+                            "details_fetched": len(todo[:max_details]) - failed,
+                            "details_left": max(0, len(todo) - len(todo[:max_details])) + failed}
+        print(f"[{channel}] {summary[channel]}")
+    return summary
+
+
+def removal_reason(client: Client, listing_id: int) -> str:
+    try:
+        detail = fetch_detail(client, listing_id)
+    except Gone:
+        return "withdrawn"
+    except (ParseError, RuntimeError, OSError):
+        return "unknown"
+    if detail["sold_stc"]:
+        return "sold_stc"
+    if detail["let_agreed"]:
+        return "let_agreed"
+    return "withdrawn" if not detail["published"] else "unknown"
+
+
+def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, dict]) -> None:
+    """Re-rate every active listing against the current pool and re-rank."""
+    day = today.isoformat()
+    cutoff = (today - timedelta(days=COMPARE_WINDOW_DAYS)).isoformat()
+    history = db.price_changes(conn)
+    apply_tenure_rule(conn, cfg)
+    conn.execute("UPDATE listings SET rank = NULL WHERE excluded IS NOT NULL")
+    for channel in CHANNELS:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM listings WHERE channel = ? AND excluded IS NULL AND price IS NOT NULL", (channel,))]
+        for row in rows:
+            row["area"], row["area_rating"] = scoring.assign_area(
+                row["address"], row["lat"], row["lon"], cfg["areas"])
+        bench = scoring.build_benchmarks([r for r in rows if r["last_seen"] >= cutoff], channel)
+        scorer = scoring.score_buy if channel == "buy" else scoring.score_rent
+
+        active = [r for r in rows if r["status"] == "active"]
+        for row in active:
+            row["scores"] = scorer(row, bench, cfg[channel], today, history.get(row["id"], []))
+        ranked = sorted(
+            (r for r in active if (notes.get(r["id"], {}).get("status") or "").lower() != "rejected"),
+            key=lambda r: -r["scores"]["score"])
+        for position, row in enumerate(ranked, start=1):
+            row["scores"]["rank"] = position
+        for row in active:
+            db.save_scores(conn, row["id"], row["scores"])
+            last = conn.execute(
+                "SELECT price, score FROM score_history WHERE listing_id = ? ORDER BY run_date DESC LIMIT 1",
+                (row["id"],)).fetchone()
+            if last is None or last["price"] != row["price"] or round(last["score"]) != round(row["scores"]["score"]):
+                conn.execute("INSERT OR REPLACE INTO score_history VALUES (?, ?, ?, ?, ?)",
+                             (row["id"], day, row["price"], row["scores"]["score"], row["scores"].get("rank")))
+        # Removed listings keep their last score but still need an area for the comparison tables.
+        conn.executemany("UPDATE listings SET area = ?, rank = NULL WHERE id = ?",
+                         [(r["area"], r["id"]) for r in rows if r["status"] != "active"])
+    conn.commit()

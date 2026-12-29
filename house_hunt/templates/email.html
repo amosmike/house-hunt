@@ -1,0 +1,91 @@
+{%- macro card(r, channel, old_price=None) -%}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e3e1da;border-radius:8px;margin:0 0 12px;background:#ffffff;">
+  <tr>
+    <td width="150" valign="top" style="padding:12px 0 12px 12px;">
+      {%- if r.image_url %}<a href="{{ r.url }}"><img src="{{ r.image_url }}" width="150" alt="" style="display:block;border-radius:6px;width:150px;height:auto;"></a>{% endif -%}
+    </td>
+    <td valign="top" style="padding:12px;font-family:Helvetica,Arial,sans-serif;color:#22211d;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td valign="top" style="font-family:Helvetica,Arial,sans-serif;">
+          <a href="{{ r.url }}" style="color:#1d4f73;font-size:16px;font-weight:bold;text-decoration:none;">{% if r.my_status == 'shortlist' %}&#9733; {% endif %}{{ r.address }}</a>
+          <div style="font-size:13px;color:#6b6960;margin-top:2px;">{{ r.area }}{% if r.postcode %} &middot; {{ r.postcode }}{% endif %} &middot; {{ r.bedrooms }} bed {{ r.property_type or 'house' }}{% if r.size_sqm %} &middot; {{ r.size_sqm|round|int }} m&sup2;{% endif %}</div>
+        </td>
+        <td width="64" align="right" valign="top" style="font-family:Helvetica,Arial,sans-serif;">
+          <div style="background:{% if r.score >= 70 %}#2f6b45{% elif r.score >= 55 %}#8a6d1c{% else %}#77756c{% endif %};color:#ffffff;border-radius:6px;padding:6px 0;width:56px;text-align:center;font-size:20px;font-weight:bold;">{{ r.score|round|int }}</div>
+          <div style="font-size:11px;color:#6b6960;text-align:center;width:56px;margin-top:2px;">{% if r.rank %}#{{ r.rank }}{% endif %}</div>
+        </td>
+      </tr></table>
+      <div style="font-size:18px;font-weight:bold;margin-top:6px;">
+        {{ r.price|money }}{% if channel == 'rent' %} <span style="font-size:13px;font-weight:normal;">a month</span>{% endif %}
+        {%- if old_price %} <span style="font-size:13px;font-weight:normal;color:#9a3324;">down from {{ old_price|money }}</span>{% endif %}
+        {%- if r.price_qualifier %} <span style="font-size:13px;font-weight:normal;color:#6b6960;">{{ r.price_qualifier }}</span>{% endif %}
+      </div>
+      {%- if channel == 'buy' %}
+      <div style="font-size:13px;margin-top:4px;">Low offer to try: <b>{{ r.target_price|money }}</b> ({{ r.est_discount_pct }}% off){% if r.lisa_gap == 0 %} &middot; LISA: yes{% endif %}</div>
+      {%- endif %}
+      <div style="font-size:13px;color:#44423b;margin-top:6px;line-height:1.5;">
+        {%- for s in r.signal_list %}&bull; {{ s }}<br>{% endfor -%}
+      </div>
+      <div style="font-size:11px;color:#8b897f;margin-top:6px;">
+        Area {{ (r.score_area * 10)|round|int }}/10 &middot; Value {{ (r.score_value * 10)|round|int }}/10
+        {%- if channel == 'buy' %} &middot; Haggle {{ (r.score_negotiability * 10)|round|int }}/10 &middot; LISA {{ (r.score_lisa * 10)|round|int }}/10
+        {%- else %} &middot; Extras {{ (r.score_extras * 10)|round|int }}/10{% endif %}
+        {%- if r.my_note %} &middot; Your note: {{ r.my_note }}{% endif %}
+      </div>
+    </td>
+  </tr>
+</table>
+{%- endmacro -%}
+
+{%- macro heading(text) -%}
+<h3 style="font-family:Helvetica,Arial,sans-serif;font-size:14px;text-transform:uppercase;letter-spacing:0.5px;color:#6b6960;margin:20px 0 8px;">{{ text }}</h3>
+{%- endmacro -%}
+
+{%- macro section(title, s, channel) -%}
+<h2 style="font-family:Helvetica,Arial,sans-serif;font-size:22px;color:#22211d;margin:28px 0 4px;">{{ title }}</h2>
+<div style="font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#6b6960;">{{ s.active_count }} on the market that fit &middot; {{ s.new_count }} new &middot; {{ s.drops|length }} price drops &middot; {{ s.gone_count }} gone</div>
+
+{{ heading('New this week') }}
+{%- for r in s.new %}{{ card(r, channel) }}{% else %}
+<p style="font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#44423b;">Nothing new this week.</p>
+{%- endfor %}
+{%- if s.new_more %}
+<p style="font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#6b6960;">Plus {{ s.new_more }} lower-scoring new ones: see data/{{ channel }}.csv.</p>
+{%- endif %}
+
+{%- if s.drops %}{{ heading('Price drops') }}{% for r in s.drops %}{{ card(r, channel, r.old_price) }}{% endfor %}{% endif %}
+
+{%- if s.top %}{{ heading('Best of the rest, still available') }}{% for r in s.top %}{{ card(r, channel) }}{% endfor %}{% endif %}
+
+{%- if s.gone_starred %}
+{{ heading('Gone from your shortlist') }}
+<ul style="font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#44423b;">
+  {%- for r in s.gone_starred %}<li><a href="{{ r.url }}" style="color:#1d4f73;">{{ r.address }}</a> ({{ r.price|money }}): {{ (r.removed_reason or 'removed')|replace('_', ' ') }}</li>{% endfor %}
+</ul>
+{%- endif %}
+{%- endmacro -%}
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{{ subject }}</title></head>
+<body style="margin:0;padding:0;background:#f4f3ee;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f3ee;"><tr><td align="center" style="padding:16px 8px;">
+<table role="presentation" width="640" cellpadding="0" cellspacing="0" style="max-width:640px;width:100%;"><tr><td>
+
+<h1 style="font-family:Helvetica,Arial,sans-serif;font-size:26px;color:#22211d;margin:8px 0 2px;">Chester house hunt</h1>
+<div style="font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#6b6960;">Week to {{ today.strftime('%d %B %Y') }}. Listings first seen since {{ since.strftime('%d %B') }}, best score first.</div>
+
+{{ section('To buy', buy, 'buy') }}
+{{ section('To rent', rent, 'rent') }}
+
+<div style="font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#8b897f;line-height:1.6;margin:28px 0 16px;border-top:1px solid #e3e1da;padding-top:12px;">
+<b>How the score works.</b> Out of 100.
+Buying: area {{ (weights.buy.area * 100)|round|int }}%, price per m&sup2; against similar homes {{ (weights.buy.value * 100)|round|int }}%, how likely a low offer lands {{ (weights.buy.negotiability * 100)|round|int }}%, fit with the {{ lisa_cap|money }} LISA cap {{ (weights.buy.lisa * 100)|round|int }}%.
+Renting: area {{ (weights.rent.area * 100)|round|int }}%, rent against other homes with the same bedrooms {{ (weights.rent.value * 100)|round|int }}%, parking and pets {{ (weights.rent.extras * 100)|round|int }}%.
+The "low offer to try" is a rule of thumb from time on the market, reductions and the listing's wording, not a valuation.
+Every tracked listing, with links, is in data/buy.csv and data/rent.csv in the repo. To hide one from these emails, add it to notes.csv as rejected.
+</div>
+
+</td></tr></table>
+</td></tr></table>
+</body>
+</html>

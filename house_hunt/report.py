@@ -1,0 +1,120 @@
+"""The CSV comparison tables and the weekly email."""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import smtplib
+import sqlite3
+from datetime import date, timedelta
+from email.message import EmailMessage
+from pathlib import Path
+
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+
+CSV_COLUMNS = [
+    "rank", "score", "status", "my_status", "address", "area", "postcode", "price", "price_qualifier",
+    "bedrooms", "bathrooms", "property_type", "size_sqm", "price_per_sqm", "value_vs_benchmark",
+    "est_discount_pct", "target_price", "lisa_gap", "score_area", "score_value", "score_negotiability",
+    "score_lisa", "score_extras", "tenure", "council_tax_band", "listed_on", "first_seen", "last_seen",
+    "removed_on", "removed_reason", "first_price", "signals", "my_note", "agent", "url",
+]
+RENT_SKIP = {"est_discount_pct", "target_price", "lisa_gap", "score_negotiability", "score_lisa", "tenure"}
+BUY_SKIP = {"score_extras"}
+
+
+def _first_prices(conn: sqlite3.Connection) -> dict[int, int]:
+    return {r["listing_id"]: r["price"] for r in conn.execute(
+        "SELECT listing_id, price FROM price_history p WHERE seen_on = "
+        "(SELECT MIN(seen_on) FROM price_history WHERE listing_id = p.listing_id)")}
+
+
+def load(conn: sqlite3.Connection, channel: str, notes: dict[int, dict]) -> list[dict]:
+    """Every tracked listing for a channel: active ones by rank, then the ones that have gone."""
+    first = _first_prices(conn)
+    rows = []
+    for r in conn.execute(
+            "SELECT * FROM listings WHERE channel = ? AND excluded IS NULL "
+            "ORDER BY status, rank IS NULL, rank, score DESC", (channel,)):
+        row = dict(r)
+        note = notes.get(row["id"], {})
+        row["my_status"] = (note.get("status") or "").strip().lower()
+        row["my_note"] = (note.get("note") or "").strip()
+        row["first_price"] = first.get(row["id"])
+        row["signal_list"] = json.loads(row["signals"] or "[]")
+        rows.append(row)
+    return rows
+
+
+def export_csv(conn: sqlite3.Connection, notes: dict[int, dict], out_dir: Path) -> None:
+    for channel, skip in (("buy", BUY_SKIP), ("rent", RENT_SKIP)):
+        columns = [c for c in CSV_COLUMNS if c not in skip]
+        with (out_dir / f"{channel}.csv").open("w", newline="") as fh:
+            writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
+            writer.writeheader()
+            for row in load(conn, channel, notes):
+                writer.writerow({**row, "signals": "; ".join(row["signal_list"])})
+
+
+def build_digest(conn: sqlite3.Connection, cfg: dict, notes: dict[int, dict], today: date) -> dict:
+    email_cfg = cfg.get("email", {})
+    since = (today - timedelta(days=email_cfg.get("new_within_days", 7))).isoformat()
+    limit = email_cfg.get("max_per_section", 15)
+    sections = {}
+    for channel in ("buy", "rent"):
+        rows = load(conn, channel, notes)
+        active = [r for r in rows if r["status"] == "active" and r["my_status"] != "rejected"]
+        new = [r for r in active if r["first_seen"] > since]
+        new_ids = {r["id"] for r in new}
+
+        drops = []
+        for r in active:
+            prices = conn.execute(
+                "SELECT seen_on, price FROM price_history WHERE listing_id = ? ORDER BY seen_on", (r["id"],)
+            ).fetchall()
+            if len(prices) >= 2 and prices[-1]["seen_on"] > since and prices[-1]["price"] < prices[-2]["price"]:
+                drops.append({**r, "old_price": prices[-2]["price"]})
+
+        shown = new_ids | {r["id"] for r in drops}
+        gone = [r for r in rows if r["status"] == "removed" and (r["removed_on"] or "") > since]
+        sections[channel] = {
+            "active_count": len(active),
+            "new": new[:limit],
+            "new_more": max(0, len(new) - limit),
+            "new_count": len(new),
+            "drops": drops[:limit],
+            "top": [r for r in active if r["id"] not in shown][: email_cfg.get("top_still_available", 5)],
+            "gone_count": len(gone),
+            "gone_starred": [r for r in gone if r["my_status"] in ("shortlist", "viewed")],
+        }
+    return {"today": today, "since": date.fromisoformat(since), "buy": sections["buy"], "rent": sections["rent"],
+            "lisa_cap": cfg["buy"].get("lisa_price_cap", 450000), "weights": {c: cfg[c]["weights"] for c in ("buy", "rent")}}
+
+
+def render(digest: dict) -> tuple[str, str]:
+    env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"),
+                      autoescape=select_autoescape(["html"]))
+    env.filters["money"] = lambda v: f"£{v:,.0f}" if v is not None else "?"
+    env.filters["pct"] = lambda v: f"{v:+.0%}" if v is not None else ""
+    buy, rent = digest["buy"], digest["rent"]
+    subject = (f"Chester house hunt: {buy['new_count']} new to buy, {rent['new_count']} new to rent "
+               f"({digest['today']:%d %b})")
+    return subject, env.get_template("email.html").render(**digest, subject=subject)
+
+
+def send(subject: str, html: str) -> bool:
+    """Send through SMTP. Returns False, without sending, when no login is set."""
+    user, password, to = os.environ.get("SMTP_USER"), os.environ.get("SMTP_PASSWORD"), os.environ.get("EMAIL_TO")
+    if not (user and password and to):
+        return False
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = os.environ.get("EMAIL_FROM") or user
+    msg["To"] = to
+    msg.set_content("This email needs an HTML-capable mail app.")
+    msg.add_alternative(html, subtype="html")
+    with smtplib.SMTP(os.environ.get("SMTP_HOST", "smtp.gmail.com"), int(os.environ.get("SMTP_PORT", "587"))) as smtp:
+        smtp.starttls()
+        smtp.login(user, password)
+        smtp.send_message(msg)
+    return True

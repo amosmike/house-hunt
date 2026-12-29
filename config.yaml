@@ -1,0 +1,70 @@
+# Everything you might want to change lives here.
+
+location:
+  identifier: "REGION^313"   # Rightmove's code for "Chester, Cheshire"
+  radius_miles: 0            # 0 = Rightmove's own Chester boundary
+
+buy:
+  max_price: 500000
+  property_types: [detached, semi-detached, terraced]   # add "bungalow" to include them
+  must_have: [garden, parking]
+  dont_show: [retirement, sharedOwnership]
+  exclude_auctions: true
+  freehold_only: true        # drops leasehold and share of freehold; "tenure not stated" stays in, flagged
+  lisa_price_cap: 450000     # a LISA can only go towards a home bought for this or less
+  weights:                   # must add up to 1
+    area: 0.30
+    value: 0.30              # price per m² against similar homes
+    negotiability: 0.25      # how likely a low offer lands
+    lisa: 0.15               # under the LISA cap, or close enough to haggle under it
+
+rent:
+  max_price: 1300            # per month
+  property_types: [detached, semi-detached, terraced]
+  must_have: [garden]
+  dont_show: [houseShare, student, retirement]
+  weights:
+    area: 0.50
+    value: 0.40              # rent against other homes with the same bedrooms
+    extras: 0.10             # parking, pets
+
+email:
+  new_within_days: 7
+  max_per_section: 15
+  top_still_available: 5
+
+# Area ratings, 0-10. These are a first guess: change them to your own taste.
+# A listing goes to the area named in its address, else the nearest centre within radius_km.
+areas:
+  default_rating: 5          # anything that matches no area below ("Other")
+  list:
+    - {name: Hoole,             rating: 9, lat: 53.1990, lon: -2.8715, radius_km: 0.8}
+    - {name: Handbridge,        rating: 9, lat: 53.1810, lon: -2.8885, radius_km: 0.6}
+    - {name: Queens Park,       rating: 9, lat: 53.1850, lon: -2.8800, radius_km: 0.35, aliases: ["Queen's Park"]}
+    - {name: Curzon Park,       rating: 9, lat: 53.1815, lon: -2.9075, radius_km: 0.6}
+    - {name: Christleton,       rating: 9, lat: 53.1860, lon: -2.8330, radius_km: 1.0}
+    - {name: Westminster Park,  rating: 8, lat: 53.1722, lon: -2.9080, radius_km: 0.7}
+    - {name: Great Boughton,    rating: 8, lat: 53.1835, lon: -2.8560, radius_km: 0.8, aliases: ["Boughton Heath"]}
+    - {name: Upton,             rating: 8, lat: 53.2150, lon: -2.8870, radius_km: 1.1, aliases: ["Upton-by-Chester", "Upton By Chester", "Upton Heath"]}
+    - {name: Eccleston,         rating: 8, lat: 53.1565, lon: -2.8800, radius_km: 0.8}
+    - {name: Boughton,          rating: 7, lat: 53.1925, lon: -2.8700, radius_km: 0.5}
+    - {name: Vicars Cross,      rating: 7, lat: 53.1950, lon: -2.8490, radius_km: 0.8, aliases: ["Vicar's Cross"]}
+    - {name: Newton,            rating: 7, lat: 53.2050, lon: -2.8790, radius_km: 0.6}
+    - {name: Plas Newton,       rating: 7, lat: 53.2085, lon: -2.8650, radius_km: 0.7, aliases: ["Hoole Village", "Pipers Ash", "Piper's Ash"]}
+    - {name: Bache,             rating: 7, lat: 53.2085, lon: -2.8935, radius_km: 0.5}
+    - {name: Northgate Village, rating: 7, lat: 53.2008, lon: -2.8930, radius_km: 0.45, aliases: ["Abbots Park"]}
+    - {name: City Centre,       rating: 7, lat: 53.1905, lon: -2.8915, radius_km: 0.6}
+    - {name: Huntington,        rating: 7, lat: 53.1680, lon: -2.8590, radius_km: 0.9}
+    - {name: Guilden Sutton,    rating: 7, lat: 53.2070, lon: -2.8280, radius_km: 0.9}
+    - {name: Waverton,          rating: 7, lat: 53.1650, lon: -2.8080, radius_km: 1.0}
+    - {name: Garden Quarter,    rating: 6, lat: 53.1968, lon: -2.9010, radius_km: 0.5}
+    - {name: Newtown,           rating: 6, lat: 53.1968, lon: -2.8875, radius_km: 0.45}
+    - {name: Parkgate Road,     rating: 6, lat: 53.2045, lon: -2.9060, radius_km: 0.7}
+    - {name: Kings Moat,        rating: 6, lat: 53.1675, lon: -2.9050, radius_km: 0.3, aliases: ["Kings Moat Garden Village"]}
+    - {name: Mickle Trafford,   rating: 6, lat: 53.2230, lon: -2.8310, radius_km: 1.0}
+    - {name: Saughall,          rating: 6, lat: 53.2260, lon: -2.9550, radius_km: 1.0}
+    - {name: Mollington,        rating: 6, lat: 53.2270, lon: -2.9200, radius_km: 1.0}
+    - {name: Lache,             rating: 4, lat: 53.1725, lon: -2.9230, radius_km: 0.7}
+    - {name: Saltney,           rating: 4, lat: 53.1770, lon: -2.9400, radius_km: 1.0}
+    - {name: Sealand Road,      rating: 4, lat: 53.1960, lon: -2.9180, radius_km: 0.8}
+    - {name: Blacon,            rating: 3, lat: 53.2060, lon: -2.9280, radius_km: 1.1}

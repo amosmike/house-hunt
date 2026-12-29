@@ -1,0 +1,63 @@
+name: scrape
+
+on:
+  schedule:
+    - cron: "0 7 * * *"   # every day, 07:00 UK in winter and 08:00 in summer
+  workflow_dispatch:
+    inputs:
+      send_email:
+        description: Send the email after this run
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scrape
+  cancel-in-progress: false
+
+jobs:
+  scrape:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt pytest
+
+      - run: python -m pytest -q
+
+      - name: Scrape, score and export
+        run: python -u -m house_hunt scrape
+
+      - name: Is it email day?
+        id: day
+        run: echo "dow=$(TZ=Europe/London date +%u)" >> "$GITHUB_OUTPUT"
+
+      - name: Send the weekly email (Saturdays)
+        if: (github.event_name == 'schedule' && steps.day.outputs.dow == '6') || inputs.send_email
+        env:
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          EMAIL_TO: ${{ secrets.EMAIL_TO }}
+        run: |
+          [ -n "$SMTP_HOST" ] || unset SMTP_HOST
+          [ -n "$SMTP_PORT" ] || unset SMTP_PORT
+          python -m house_hunt email
+
+      - name: Save the data back to the repo
+        if: always()
+        run: |
+          git config user.name "house-hunt-bot"
+          git config user.email "house-hunt-bot@users.noreply.github.com"
+          git add data reports
+          git diff --cached --quiet || git commit -m "Scrape $(TZ=Europe/London date +%F)"
+          git push
