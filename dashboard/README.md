@@ -1,0 +1,34 @@
+# Dashboard
+
+One page, four tabs: houses to buy, houses to rent, sold prices, and whether it is a good time to buy. It reads the five CSVs in `data/`.
+
+| File | What it is |
+|---|---|
+| `index.html` | The page: markup, styles and the scripts that draw it |
+| `standalone.html` | A shell that lets the page run in any browser, with stand-ins for what a Claude artifact provides |
+| `datasets.json` | The five data sources, with the title and description each one carries |
+| `vendor/d3.min.js` | The charting library (D3, ISC licence), inlined into the standalone build |
+
+## Open it in a browser
+
+```sh
+python -m house_hunt dashboard
+open reports/dashboard.html
+```
+
+That writes one self-contained file from the current `data/` folder: no server, no internet needed. The daily GitHub workflow builds it too and keeps it as a download named `dashboard` on each run (Actions, pick the latest run, Artifacts). It is not committed, because it would add most of a megabyte to the repo every day.
+
+## Recreate it as a Claude artifact
+
+`index.html` is written for Claude's dashboard artifact type ("Data"). Ask Claude, with this repo open:
+
+> Create a dashboard artifact from `dashboard/index.html`: start from the Data type, upload the five CSVs named in `dashboard/datasets.json` as attached files, create one dataset per entry with its title and description, and store `index.html` as the page.
+
+To refresh an existing one, ask Claude to re-upload the five CSVs and point each dataset at its new file.
+
+## Changing the page
+
+Edit `index.html`, then rebuild the standalone file to check it in a browser. Two rules come from the artifact type and are worth keeping, so the same file works in both places:
+
+- Words that never change live in the HTML. Scripts only fill elements marked `data-draw`.
+- Every figure comes from one of the five CSVs or from a `dash.calc` over them.

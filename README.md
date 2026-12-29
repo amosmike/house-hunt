@@ -18,6 +18,7 @@ Houses only (detached, semi-detached, terraced). All of this is in [config.yaml]
 - **`data/sold.csv`**: two years of actual sale prices in Chester from HM Land Registry.
 - **`data/properties.db`**: the SQLite database behind it, with price history and score history for each listing.
 - **`reports/`**: a copy of each email.
+- **A dashboard**: run `python -m house_hunt dashboard` and open `reports/dashboard.html`. It has the ranked lists with filters, the price-against-size chart, sold prices and the market read. See [dashboard/README.md](dashboard/README.md) for how to recreate it as a Claude artifact.
 
 The scrape runs every day so that price drops, days on the market and listings that vanish are caught; only the email is weekly.
 
@@ -109,6 +110,9 @@ uv venv && uv pip install -r requirements.txt pytest
 .venv/bin/python -u -m house_hunt scrape      # fetch, score, rank, write the CSVs
 .venv/bin/python -m house_hunt email --dry-run   # write the email to reports/ without sending
 .venv/bin/python -m house_hunt rescore        # re-score after editing config.yaml or notes.csv
+.venv/bin/python -m house_hunt dashboard      # build reports/dashboard.html
+.venv/bin/python -m house_hunt sold           # refresh Land Registry sold prices now
+.venv/bin/python -m house_hunt market         # refresh mortgage rates and the price index now
 .venv/bin/python -m pytest -q
 ```
 

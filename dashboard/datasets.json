@@ -1,0 +1,27 @@
+{
+  "buy": {
+    "title": "Houses to buy on Rightmove",
+    "file": "data/buy.csv",
+    "description": "Freehold houses in Chester up to £500,000 with a garden and parking, scraped from Rightmove and scored by the house-hunt tracker, with a suggested offer for each."
+  },
+  "rent": {
+    "title": "Houses to rent on Rightmove",
+    "file": "data/rent.csv",
+    "description": "Houses in Chester up to £1,300 a month with a garden, scraped from Rightmove and scored by the house-hunt tracker."
+  },
+  "sold": {
+    "title": "Sold prices from HM Land Registry",
+    "file": "data/sold.csv",
+    "description": "Ordinary sales in CH1 to CH4 over the last two years, from HM Land Registry's open Price Paid Data, with the tracker's area added."
+  },
+  "market": {
+    "title": "Market conditions for buyers",
+    "file": "data/market.csv",
+    "description": "The house-hunt tracker's read of each indicator: mortgage rates, local prices and the tracked listings."
+  },
+  "market_series": {
+    "title": "Mortgage rates and local house prices",
+    "file": "data/market_series.csv",
+    "description": "Bank of England average quoted mortgage rates and Bank Rate, and the UK House Price Index for Cheshire West and Chester, by month."
+  }
+}

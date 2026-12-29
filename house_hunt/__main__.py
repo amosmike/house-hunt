@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from . import db, market, pipeline, report, sold
+from . import dashboard, db, market, pipeline, report, sold
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -22,6 +22,7 @@ def main() -> None:
     sub.add_parser("rescore", help="re-score and re-export without fetching (after editing config.yaml)")
     sub.add_parser("sold", help="refresh Land Registry sold prices now, then re-score")
     sub.add_parser("market", help="refresh mortgage rates and the house price index now, then re-score")
+    sub.add_parser("dashboard", help="build reports/dashboard.html, a self-contained page of the latest data")
     p_email = sub.add_parser("email", help="build the weekly digest and send it")
     p_email.add_argument("--dry-run", action="store_true", help="write the HTML to reports/ but do not send")
     args = parser.parse_args()
@@ -33,6 +34,9 @@ def main() -> None:
             parser.error(f"{channel} weights add up to {total:g}, not 1")
     notes = pipeline.load_notes(ROOT / "notes.csv")
     today = pipeline.today_uk()
+    if args.command == "dashboard":
+        print(f"Built {dashboard.build(args.db.parent, ROOT / 'reports' / 'dashboard.html', today)}")
+        return
     conn = db.connect(args.db)
 
     if args.command in ("scrape", "rescore", "sold", "market"):

@@ -36,6 +36,16 @@ jobs:
       - name: Scrape, score and export
         run: python -u -m house_hunt scrape
 
+      - name: Build the dashboard
+        run: python -m house_hunt dashboard
+
+      - name: Keep the dashboard as a download on this run
+        uses: actions/upload-artifact@v4
+        with:
+          name: dashboard
+          path: reports/dashboard.html
+          retention-days: 14
+
       - name: Is it email day?
         id: day
         run: echo "dow=$(TZ=Europe/London date +%u)" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,720 @@
+<meta name="dash-one-writer">
+<meta name="dash-form" content="dashboard">
+<style>
+  .hh { display: flex; flex-direction: column; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+  .hh-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
+  .hh-lede { margin: var(--cds-gap-xs) 0 0; max-width: 72ch; }
+  .hh-note { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0; max-width: 80ch; }
+  .hh-tabs { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs); border-bottom: 1px solid var(--color-border-line); }
+  .hh-tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--cds-pad-sm) var(--cds-pad-md); font: inherit; color: var(--color-fg-muted); cursor: pointer; }
+  .hh-tab[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+  .hh-tab:focus-visible { outline: 2px solid var(--color-fg); outline-offset: -2px; }
+  .hh-section { display: flex; flex-direction: column; gap: var(--cds-gap-lg); }
+  .hh-section[hidden] { display: none; }
+  .hh-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--cds-gap-md); }
+  .hh-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
+  .hh-num { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; }
+  .hh-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .hh-h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+  .hh-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: center; font-size: var(--cds-font-size-caption); }
+  .hh-controls label { display: flex; align-items: center; gap: var(--cds-gap-xs); color: var(--color-fg-muted); }
+  .hh-chart { position: relative; min-height: 340px; margin-top: var(--cds-gap-sm); }
+  .hh-chart svg { display: block; width: 100%; }
+  .hh-chart .tick text, .hh-chart .hh-axis-label { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); font-family: var(--font-anthropic-sans); }
+  .hh-chart .domain { stroke: var(--cds-chart-axis); }
+  .hh-chart .tick line { stroke: var(--cds-chart-grid); }
+  .hh-dot { cursor: pointer; }
+  .hh-tip { position: absolute; pointer-events: none; z-index: 2; max-width: 260px; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-md); font-size: var(--cds-font-size-caption); line-height: 1.45; }
+  .hh-tip b { display: block; font-weight: var(--cds-font-weight-medium); }
+  .hh-tip span { color: var(--cds-text-secondary); }
+  .hh-tablewrap { overflow-x: auto; margin-top: var(--cds-gap-sm); }
+  .hh-table { border-collapse: collapse; width: 100%; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+  .hh-table th { text-align: left; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); white-space: nowrap; padding: var(--cds-pad-sm); border-bottom: 1px solid var(--color-border-line); }
+  .hh-table td { padding: var(--cds-pad-sm); border-bottom: 1px solid var(--color-border-line); vertical-align: top; white-space: nowrap; }
+  .hh-table .hh-r { text-align: right; }
+  .hh-table tr.hh-main td { border-bottom: 0; padding-bottom: 2px; }
+  .hh-table td.hh-why { white-space: normal; color: var(--color-fg-muted); line-height: 1.5; padding-top: 0; padding-bottom: var(--cds-pad-md); }
+  .hh-table td.hh-why b { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+  .hh-table td.hh-addr { white-space: normal; min-width: 170px; }
+  .hh-table a { color: var(--color-fg); text-decoration: underline; text-underline-offset: 2px; }
+  .hh-score { font-weight: var(--cds-font-weight-medium); }
+  .hh-good { color: var(--color-ok); }
+  .hh-bad { color: var(--color-bad); }
+  .hh-table td.hh-wrap { white-space: normal; min-width: 200px; color: var(--color-fg-muted); }
+  .hh-empty { color: var(--color-fg-muted); padding: var(--cds-pad-md) 0; font-size: var(--cds-font-size-caption); }
+  @media print {
+    .hh-tabs, .hh-controls { display: none; }
+    .hh-section + .hh-section { break-before: page; }
+  }
+</style>
+
+<div class="hh">
+  <header>
+    <h1 class="hh-title" id="title">Chester house hunt</h1>
+    <p class="hh-lede"><b data-draw="lede-buy" data-source="buy_summary" data-field="on_market" data-row="0">—</b> freehold houses to buy and <b data-draw="lede-rent" data-source="rent_summary" data-field="on_market" data-row="0">—</b> houses to rent fit the brief on Rightmove. The best-rated to buy is <b data-draw="lede-top" data-source="buy_summary" data-field="top_address" data-row="0">—</b> at <b data-draw="lede-top-price" data-source="buy_summary" data-field="top_price" data-row="0">—</b>. Market read: <b data-draw="lede-market" data-source="market" data-field="value" data-where="key=verdict">—</b>.</p>
+  </header>
+
+  <nav class="hh-tabs" role="tablist" aria-label="Sections">
+    <button class="hh-tab" role="tab" data-tab="buy" aria-selected="true" aria-controls="buy">To buy</button>
+    <button class="hh-tab" role="tab" data-tab="rent" aria-selected="false" aria-controls="rent">To rent</button>
+    <button class="hh-tab" role="tab" data-tab="sold" aria-selected="false" aria-controls="sold">Sold prices</button>
+    <button class="hh-tab" role="tab" data-tab="market" aria-selected="false" aria-controls="market">Good time to buy?</button>
+  </nav>
+
+  <section class="hh-section" id="buy" role="tabpanel">
+    <div class="hh-tiles">
+      <div class="hh-card" id="buy-tile-count"><div class="hh-num dash-skeleton" data-draw="buy-count" data-source="buy_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">on the market: freehold, garden, parking, up to £500,000</div></div>
+      <div class="hh-card" id="buy-tile-lisa"><div class="hh-num dash-skeleton" data-draw="buy-lisa" data-source="buy_summary" data-field="under_cap" data-row="0">—</div><div class="hh-label">asking £450,000 or less, so a LISA can be used as listed</div></div>
+      <div class="hh-card" id="buy-tile-price"><div class="hh-num dash-skeleton" data-draw="buy-median" data-source="buy_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median asking price</div></div>
+      <div class="hh-card" id="buy-tile-sqm"><div class="hh-num dash-skeleton" data-draw="buy-sqm" data-source="buy_summary" data-field="median_per_sqm" data-row="0">—</div><div class="hh-label">median asking price per m², from the <span data-draw="buy-sized" data-source="buy_summary" data-field="with_size" data-row="0">—</span> listings that give a floor area</div></div>
+    </div>
+
+    <div class="hh-card" id="buy-chart-card" data-embeddable>
+      <h2 class="hh-h2">Asking price against floor area</h2>
+      <p class="hh-note">Each dot is a house to buy that lists its floor area. Lower and further right is more house for the money. The line marks the £450,000 LISA cap. Point at a dot for the detail; the area filter below applies here too.</p>
+      <div class="hh-chart" data-draw="buy-scatter" data-source="buy"></div>
+    </div>
+
+    <div class="hh-card" id="buy-table-card">
+      <h2 class="hh-h2">Every house to buy, ranked</h2>
+      <p class="hh-note">Score out of 100: area 30%, price per m² against similar homes 30%, how strong your hand is 25%, fit with the LISA cap 15%. "Offer" is what the tracker suggests offering, which can be under, at or over asking; the line under each house gives the reasons, then the facts behind the score. It is a rule of thumb, not a valuation.</p>
+      <div class="hh-controls">
+        <label>Area <select class="dash-select" data-draw="buy-area" aria-label="Area" data-source="buy"></select></label>
+        <label>Sort by <select class="dash-select" id="buy-sort" aria-label="Sort by">
+          <option value="rank">Best score</option>
+          <option value="price">Lowest price</option>
+          <option value="price_per_sqm">Lowest price per m²</option>
+          <option value="listed_on">Longest on the market</option>
+        </select></label>
+        <label><input type="checkbox" id="buy-lisa-only"> LISA cap or under only</label>
+      </div>
+      <div class="hh-tablewrap">
+        <table class="hh-table" data-source="buy" data-row-key="id">
+          <thead><tr>
+            <th data-field="rank">#</th>
+            <th data-field="score" class="hh-r">Score</th>
+            <th data-field="address">Address</th>
+            <th data-field="area">Area</th>
+            <th data-field="price" class="hh-r">Asking</th>
+            <th data-field="offer_price" class="hh-r">Offer</th>
+            <th data-field="lisa_gap" class="hh-r">Over LISA cap</th>
+            <th data-field="bedrooms" class="hh-r">Beds</th>
+            <th data-field="property_type">Type</th>
+            <th data-field="size_sqm" class="hh-r">m²</th>
+            <th data-field="price_per_sqm" class="hh-r">£ per m²</th>
+          </tr></thead>
+          <tbody data-draw="buy-rows"></tbody>
+        </table>
+      </div>
+      <p class="hh-empty" id="buy-none" hidden>No houses match these filters.</p>
+      <p class="hh-empty" id="buy-error" hidden>The list of houses to buy could not be loaded.</p>
+    </div>
+  </section>
+
+  <section class="hh-section" id="rent" role="tabpanel" hidden>
+    <div class="hh-tiles">
+      <div class="hh-card" id="rent-tile-count"><div class="hh-num dash-skeleton" data-draw="rent-count" data-source="rent_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">on the market: houses with a garden, up to £1,300 a month</div></div>
+      <div class="hh-card" id="rent-tile-median"><div class="hh-num dash-skeleton" data-draw="rent-median" data-source="rent_summary" data-field="median_rent" data-row="0">—</div><div class="hh-label">median rent a month</div></div>
+      <div class="hh-card" id="rent-tile-2bed"><div class="hh-num dash-skeleton" data-draw="rent-2bed" data-source="rent_summary" data-field="median_2bed" data-row="0">—</div><div class="hh-label">median 2-bed rent a month</div></div>
+      <div class="hh-card" id="rent-tile-3bed"><div class="hh-num dash-skeleton" data-draw="rent-3bed" data-source="rent_summary" data-field="median_3bed" data-row="0">—</div><div class="hh-label">median 3-bed rent a month</div></div>
+    </div>
+
+    <div class="hh-card" id="rent-table-card">
+      <h2 class="hh-h2">Every house to rent, ranked</h2>
+      <p class="hh-note">Score out of 100: area 50%, rent against other homes with the same number of bedrooms 40%, parking and pets 10%. House shares and student lets are left out.</p>
+      <div class="hh-tablewrap">
+        <table class="hh-table" data-source="rent" data-row-key="id">
+          <thead><tr>
+            <th data-field="rank">#</th>
+            <th data-field="score" class="hh-r">Score</th>
+            <th data-field="address">Address</th>
+            <th data-field="area">Area</th>
+            <th data-field="price" class="hh-r">Rent a month</th>
+            <th data-field="bedrooms" class="hh-r">Beds</th>
+            <th data-field="property_type">Type</th>
+            <th data-field="listed_on">Listed</th>
+          </tr></thead>
+          <tbody data-draw="rent-rows"></tbody>
+        </table>
+      </div>
+      <p class="hh-empty" id="rent-error" hidden>The list of houses to rent could not be loaded.</p>
+    </div>
+  </section>
+
+  <section class="hh-section" id="sold" role="tabpanel" hidden>
+    <div class="hh-tiles">
+      <div class="hh-card" id="sold-tile-count"><div class="hh-num dash-skeleton" data-draw="sold-count" data-source="sold_summary" data-field="sales" data-row="0">—</div><div class="hh-label">freehold houses sold in CH1 to CH4 since <span data-draw="sold-from" data-source="sold_summary" data-field="first_sale" data-row="0">—</span></div></div>
+      <div class="hh-card" id="sold-tile-median"><div class="hh-num dash-skeleton" data-draw="sold-median" data-source="sold_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median sold price</div></div>
+      <div class="hh-card" id="sold-tile-latest"><div class="hh-num dash-skeleton" data-draw="sold-latest" data-source="sold_summary" data-field="last_sale" data-row="0">—</div><div class="hh-label">latest sale on record; sales take a few months to reach Land Registry</div></div>
+    </div>
+
+    <div class="hh-card" id="sold-trend-card" data-embeddable>
+      <h2 class="hh-h2">Median sold price by quarter</h2>
+      <p class="hh-note">Freehold houses, by type, from HM Land Registry. The latest quarter is incomplete because sales are still being registered. Point at a dot for the figure and the number of sales behind it.</p>
+      <div class="hh-chart" data-draw="sold-trend" data-source="sold_quarterly"></div>
+    </div>
+
+    <div class="hh-card" id="sold-area-card">
+      <h2 class="hh-h2">Median sold price by area and house type</h2>
+      <p class="hh-note">Freehold houses over the whole period. A cell is blank where fewer than 5 of that type sold. "Other" is everything outside the named areas, mostly the villages around Chester. Land Registry records no floor area, so these are reference points and do not feed the score.</p>
+      <div class="hh-tablewrap">
+        <table class="hh-table" data-source="sold_by_area" data-row-key="area">
+          <thead><tr>
+            <th data-field="area">Area</th>
+            <th data-field="sales" class="hh-r">Sales</th>
+            <th data-field="detached" class="hh-r">Detached</th>
+            <th data-field="semi" class="hh-r">Semi-detached</th>
+            <th data-field="terraced" class="hh-r">Terraced</th>
+          </tr></thead>
+          <tbody data-draw="sold-area-rows"></tbody>
+        </table>
+      </div>
+      <p class="hh-empty" id="sold-error" hidden>The sold prices could not be loaded.</p>
+    </div>
+  </section>
+
+  <section class="hh-section" id="market" role="tabpanel" hidden>
+    <div class="hh-card" id="market-read-card">
+      <h2 class="hh-h2">Is it a good time to buy?</h2>
+      <p class="hh-lede"><b data-draw="market-verdict" data-source="market" data-field="value" data-where="key=verdict">—</b>: <span data-draw="market-count" data-source="market" data-field="reading_text" data-where="key=verdict">—</span>.</p>
+      <p class="hh-note">Nothing predicts house prices, so this does not try to. It reads whether today's conditions help a buyer: the cost of borrowing, what local prices are doing, and how the tracked houses are behaving. The thresholds are rules of thumb. The repayment is worked out on a £300,000 house with a 90% loan over 30 years.</p>
+      <div class="hh-tablewrap">
+        <table class="hh-table" data-source="market" data-row-key="key">
+          <thead><tr>
+            <th data-field="label">Indicator</th>
+            <th data-field="value" class="hh-r">Now</th>
+            <th data-field="reading_text">For a buyer</th>
+            <th data-field="note">Detail</th>
+          </tr></thead>
+          <tbody data-draw="market-rows"></tbody>
+        </table>
+      </div>
+      <p class="hh-empty" id="market-error" hidden>The market indicators could not be loaded.</p>
+    </div>
+
+    <div class="hh-card" id="market-rates-card" data-embeddable>
+      <h2 class="hh-h2">Mortgage rates and Bank Rate</h2>
+      <p class="hh-note">Bank of England average quoted rates for a 2-year and a 5-year fix on a 90% loan, monthly, with Bank Rate behind them. Point at a dot for the figure.</p>
+      <div class="hh-chart" data-draw="market-rates" data-source="market_series"></div>
+    </div>
+
+    <div class="hh-card" id="market-hpi-card" data-embeddable>
+      <h2 class="hh-h2">Are local prices rising or falling?</h2>
+      <p class="hh-note">The change in the average house price on a year earlier, for Cheshire West and Chester, from the UK House Price Index. Above the zero line prices are rising, below it they are falling. This is sold prices across the whole borough and every type of home, not asking prices in Chester, and the latest months are revised as more sales are registered. Point at a dot for the average price that month.</p>
+      <div class="hh-chart" data-draw="market-hpi" data-source="market_series"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  // Shared helpers and the page's own filter state.
+  const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
+  window.hh = {
+    LISA_CAP: 450000,
+    state: { area: '', sort: 'rank', lisaOnly: false },
+    num,
+    money: (v) => (num(v) === null ? '' : '£' + d3.format(',.0f')(num(v))),
+    short: (v) => (num(v) === null ? '' : '£' + (num(v) >= 1e6 ? d3.format('.2f')(num(v) / 1e6) + 'M' : d3.format(',.0f')(num(v) / 1e3) + 'k')),
+    day: (v) => (v ? d3.utcFormat('%-d %b %Y')(new Date(v)) : ''),
+    active: (rows) => rows.filter((r) => r.status === 'active'),
+    median: (values) => { const v = values.filter((x) => x !== null); return v.length ? d3.median(v) : null; },
+    safeUrl: (u) => (typeof u === 'string' && /^https?:\/\//.test(u) ? u : null),
+  };
+
+  dash.calc('buy_summary', {
+    title: 'Houses to buy: summary',
+    description: 'Counts and medians across the houses to buy that are still on the market.',
+    inputs: ['buy'],
+    fn: (buy) => {
+      const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
+      const active = buy.filter((r) => r.status === 'active');
+      const med = (values) => { const v = values.filter((x) => x !== null); return v.length ? d3.median(v) : null; };
+      const top = active.slice().sort((a, b) => num(a.rank) - num(b.rank))[0];
+      return [{
+        on_market: active.length,
+        under_cap: active.filter((r) => num(r.lisa_gap) === 0).length,
+        median_price: med(active.map((r) => num(r.price))),
+        median_per_sqm: med(active.map((r) => num(r.price_per_sqm))),
+        with_size: active.filter((r) => num(r.size_sqm) !== null).length,
+        top_address: top ? top.address : null,
+        top_price: top ? num(top.price) : null,
+      }];
+    },
+  });
+
+  dash.calc('rent_summary', {
+    title: 'Houses to rent: summary',
+    description: 'Counts and median rents across the houses to rent that are still on the market.',
+    inputs: ['rent'],
+    fn: (rent) => {
+      const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
+      const active = rent.filter((r) => r.status === 'active');
+      const med = (rows) => (rows.length ? d3.median(rows.map((r) => num(r.price))) : null);
+      return [{
+        on_market: active.length,
+        median_rent: med(active),
+        median_2bed: med(active.filter((r) => num(r.bedrooms) === 2)),
+        median_3bed: med(active.filter((r) => num(r.bedrooms) === 3)),
+      }];
+    },
+  });
+
+  dash.calc('sold_summary', {
+    title: 'Sold prices: summary',
+    description: 'Freehold detached, semi-detached and terraced houses sold in CH1 to CH4.',
+    inputs: ['sold'],
+    fn: (sold) => {
+      const houses = sold.filter((r) => r.tenure === 'F' && 'DST'.includes(r.property_type));
+      const dates = houses.map((r) => r.sold_on).sort();
+      return [{
+        sales: houses.length,
+        median_price: houses.length ? d3.median(houses.map((r) => +r.price)) : null,
+        first_sale: dates[0] || null,
+        last_sale: dates[dates.length - 1] || null,
+      }];
+    },
+  });
+
+  dash.calc('sold_quarterly', {
+    title: 'Median sold price by quarter and house type',
+    description: 'Median price of freehold houses sold in each quarter, by type, with the number of sales.',
+    inputs: ['sold'],
+    fn: (sold) => {
+      const houses = sold.filter((r) => r.tenure === 'F' && 'DST'.includes(r.property_type));
+      const quarter = (d) => d.slice(0, 4) + ' Q' + (Math.floor((+d.slice(5, 7) - 1) / 3) + 1);
+      const names = { D: 'detached', S: 'semi', T: 'terraced' };
+      const rows = [];
+      for (const [q, inQuarter] of d3.groups(houses, (r) => quarter(r.sold_on)).sort((a, b) => d3.ascending(a[0], b[0]))) {
+        const row = { quarter: q };
+        for (const code of ['D', 'S', 'T']) {
+          const prices = inQuarter.filter((r) => r.property_type === code).map((r) => +r.price);
+          row[names[code]] = prices.length ? d3.median(prices) : null;
+          row[names[code] + '_sales'] = prices.length;
+        }
+        rows.push(row);
+      }
+      return rows;
+    },
+  });
+
+  dash.calc('sold_by_area', {
+    title: 'Median sold price by area and house type',
+    description: 'Median price of freehold houses sold in each area, by type. Blank where fewer than 5 sold.',
+    inputs: ['sold'],
+    fn: (sold) => {
+      const houses = sold.filter((r) => r.tenure === 'F' && 'DST'.includes(r.property_type));
+      const med = (rows, code) => {
+        const prices = rows.filter((r) => r.property_type === code).map((r) => +r.price);
+        return prices.length >= 5 ? d3.median(prices) : null;
+      };
+      return d3.groups(houses, (r) => r.area)
+        .map(([area, rows]) => ({ area, sales: rows.length, detached: med(rows, 'D'), semi: med(rows, 'S'), terraced: med(rows, 'T') }))
+        .sort((a, b) => d3.descending(a.sales, b.sales));
+    },
+  });
+</script>
+
+<script>
+  // Tabs: sections of one page, all but the open one hidden.
+  const tabs = document.querySelectorAll('.hh-tab[data-tab]');
+  const show = (id, link) => {
+    const ids = Array.from(tabs, (t) => t.dataset.tab);
+    if (!ids.includes(id)) return;
+    for (const t of tabs) t.setAttribute('aria-selected', String(t.dataset.tab === id));
+    for (const other of ids) {
+      const section = document.getElementById(other);
+      if (section) section.hidden = other !== id;
+    }
+    if (link) dash.setLink(id);
+  };
+  for (const t of tabs) t.addEventListener('click', () => show(t.dataset.tab, true));
+  if (location.hash.length > 1) show(location.hash.slice(1), false);
+
+  // Printing lays out every tab.
+  let openTab = null;
+  window.addEventListener('beforeprint', () => {
+    const open = Array.from(tabs).find((t) => t.getAttribute('aria-selected') === 'true');
+    openTab = openTab || (open ? open.dataset.tab : 'buy');
+    for (const t of tabs) { const s = document.getElementById(t.dataset.tab); if (s) s.hidden = false; }
+  });
+  window.addEventListener('afterprint', () => { if (openTab) show(openTab, false); openTab = null; });
+
+  // Placeholders come off once their data has an answer, good or bad.
+  dash.onData(() => {
+    for (const el of document.querySelectorAll('.dash-skeleton[data-source]')) {
+      if (el.closest('[hidden]')) continue;
+      if (el.dataset.source.split(' ').every((id) => dash.data(id).status !== 'loading')) el.classList.remove('dash-skeleton');
+    }
+  });
+</script>
+
+<script>
+  // Headline figures and the sentence under the title.
+  const { money, day } = window.hh;
+  const figure = (name, source, field, format) => dash.draw(name, (el) => {
+    const d = dash.data(source);
+    const value = d.status === 'ok' && d.data && d.data[0] ? d.data[0][field] : null;
+    el.textContent = value === null || value === undefined ? '—' : format(value);
+  });
+  const count = d3.format(',');
+  figure('lede-buy', 'buy_summary', 'on_market', count);
+  figure('lede-rent', 'rent_summary', 'on_market', count);
+  figure('lede-top', 'buy_summary', 'top_address', String);
+  figure('lede-top-price', 'buy_summary', 'top_price', money);
+  figure('buy-count', 'buy_summary', 'on_market', count);
+  figure('buy-lisa', 'buy_summary', 'under_cap', count);
+  figure('buy-median', 'buy_summary', 'median_price', money);
+  figure('buy-sqm', 'buy_summary', 'median_per_sqm', money);
+  figure('buy-sized', 'buy_summary', 'with_size', count);
+  figure('rent-count', 'rent_summary', 'on_market', count);
+  figure('rent-median', 'rent_summary', 'median_rent', money);
+  figure('rent-2bed', 'rent_summary', 'median_2bed', money);
+  figure('rent-3bed', 'rent_summary', 'median_3bed', money);
+  figure('sold-count', 'sold_summary', 'sales', count);
+  figure('sold-median', 'sold_summary', 'median_price', money);
+  figure('sold-from', 'sold_summary', 'first_sale', day);
+  figure('sold-latest', 'sold_summary', 'last_sale', day);
+
+  // The market read is one row of the indicators file, picked by its key.
+  const verdict = (name, field) => dash.draw(name, (el) => {
+    const d = dash.data('market');
+    const row = d.status === 'ok' ? d.data.find((r) => r.key === 'verdict') : null;
+    el.textContent = row && row[field] ? row[field] : '—';
+  });
+  verdict('lede-market', 'value');
+  verdict('market-verdict', 'value');
+  verdict('market-count', 'reading_text');
+</script>
+
+<script>
+  // Tables.
+  const { num, money, day, active, safeUrl, state } = window.hh;
+  const cell = (text, cls) => { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = text; return td; };
+  const addressCell = (r) => {
+    const td = document.createElement('td');
+    td.className = 'hh-addr';
+    const url = safeUrl(r.url);
+    if (url) {
+      const a = document.createElement('a');
+      a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = r.address;
+      td.append(a);
+    } else td.textContent = r.address;
+    return td;
+  };
+  // The reasons for one house: a full-width line under its row, marked back to its own cell in the data.
+  const whyRow = (source, r, columns, lead) => {
+    const tr = document.createElement('tr');
+    const td = document.createElement('td');
+    td.className = 'hh-why';
+    td.colSpan = columns;
+    td.dataset.source = source;
+    td.dataset.field = 'signals';
+    td.dataset.where = 'id=' + r.id;
+    const parts = (r.signals || '').split('; ');
+    if (lead && r.offer_why && (r.signals || '').startsWith(r.offer_why)) {
+      const b = document.createElement('b');
+      b.textContent = r.offer_why;
+      td.append(b, (r.signals || '').slice(r.offer_why.length).replace(/^; /, ' '));
+    } else td.textContent = parts.join('; ');
+    tr.append(td);
+    return tr;
+  };
+  const one = (v) => (num(v) === null ? '' : d3.format('.1f')(num(v)));
+  const whole = (v) => (num(v) === null ? '' : d3.format(',.0f')(num(v)));
+  const toggle = (id, on) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
+
+  const buyRows = () => {
+    const d = dash.data('buy');
+    if (d.status !== 'ok') return null;
+    let rows = active(d.data);
+    if (state.area) rows = rows.filter((r) => r.area === state.area);
+    if (state.lisaOnly) rows = rows.filter((r) => num(r.lisa_gap) === 0);
+    const key = state.sort;
+    const value = (r) => (key === 'listed_on' ? r.listed_on || '9999' : num(r[key]));
+    return rows.slice().sort((a, b) => {
+      const x = value(a), y = value(b);
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return x < y ? -1 : x > y ? 1 : num(a.rank) - num(b.rank);
+    });
+  };
+  window.hh.buyRows = buyRows;
+
+  dash.draw('buy-rows', (tbody) => {
+    const status = dash.data('buy').status;
+    const rows = buyRows() || [];
+    tbody.replaceChildren(...rows.flatMap((r) => {
+      const tr = document.createElement('tr');
+      tr.className = 'hh-main';
+      tr.dataset.key = r.id;
+      tr.append(
+        cell(whole(r.rank)), cell(one(r.score), 'hh-r hh-score'), addressCell(r), cell(r.area || ''),
+        cell(money(r.price), 'hh-r'), cell(money(r.offer_price), 'hh-r hh-score'),
+        cell(num(r.lisa_gap) ? money(r.lisa_gap) : '£0', 'hh-r'),
+        cell(whole(r.bedrooms), 'hh-r'), cell(r.property_type || ''), cell(whole(r.size_sqm), 'hh-r'),
+        cell(money(r.price_per_sqm), 'hh-r'));
+      return [tr, whyRow('buy', r, 11, true)];
+    }));
+    toggle('buy-none', status === 'ok' && rows.length === 0);
+    toggle('buy-error', status === 'error');
+  });
+
+  dash.draw('buy-area', (sel) => {
+    const d = dash.data('buy');
+    const areas = d.status === 'ok' ? Array.from(d3.rollup(active(d.data), (v) => v.length, (r) => r.area)).sort((a, b) => d3.ascending(a[0], b[0])) : [];
+    sel.replaceChildren(new Option('All areas', ''), ...areas.map(([area, n]) => new Option(area + ' (' + n + ')', area)));
+    sel.value = state.area;
+    sel.onchange = () => { state.area = sel.value; dash.draw('buy-rows'); dash.draw('buy-scatter'); };
+  });
+
+  const sort = document.getElementById('buy-sort');
+  if (sort) sort.addEventListener('change', () => { state.sort = sort.value; dash.draw('buy-rows'); });
+  const lisaOnly = document.getElementById('buy-lisa-only');
+  if (lisaOnly) lisaOnly.addEventListener('change', () => { state.lisaOnly = lisaOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); });
+
+  dash.draw('rent-rows', (tbody) => {
+    const d = dash.data('rent');
+    const rows = d.status === 'ok' ? active(d.data).slice().sort((a, b) => num(a.rank) - num(b.rank)) : [];
+    tbody.replaceChildren(...rows.flatMap((r) => {
+      const tr = document.createElement('tr');
+      tr.className = 'hh-main';
+      tr.dataset.key = r.id;
+      tr.append(cell(whole(r.rank)), cell(one(r.score), 'hh-r hh-score'), addressCell(r), cell(r.area || ''),
+        cell(money(r.price), 'hh-r'), cell(whole(r.bedrooms), 'hh-r'), cell(r.property_type || ''),
+        cell(day(r.listed_on)));
+      return [tr, whyRow('rent', r, 8, false)];
+    }));
+    toggle('rent-error', d.status === 'error');
+  });
+
+  dash.draw('market-rows', (tbody) => {
+    const d = dash.data('market');
+    const rows = d.status === 'ok' ? d.data.filter((r) => r.key !== 'verdict') : [];
+    tbody.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr');
+      tr.dataset.key = r.key;
+      const reading = r.reading_text || '';
+      tr.append(cell(r.label || ''), cell(r.value || '', 'hh-r hh-score'),
+        cell(reading, reading.startsWith('Good') ? 'hh-good' : reading.startsWith('Bad') ? 'hh-bad' : ''),
+        cell(r.note || '', 'hh-wrap'));
+      return tr;
+    }));
+    toggle('market-error', d.status === 'error');
+  });
+
+  dash.draw('sold-area-rows', (tbody) => {
+    const d = dash.data('sold_by_area');
+    const rows = d.status === 'ok' && d.data ? d.data : [];
+    tbody.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr');
+      tr.dataset.key = r.area;
+      tr.append(cell(r.area), cell(whole(r.sales), 'hh-r'), cell(money(r.detached), 'hh-r'),
+        cell(money(r.semi), 'hh-r'), cell(money(r.terraced), 'hh-r'));
+      return tr;
+    }));
+    toggle('sold-error', d.status === 'error');
+  });
+</script>
+
+<script>
+  // Charts. Each tooltip lives inside its chart's drawing.
+  const { num, money, short, LISA_CAP } = window.hh;
+
+  const tipFor = (el) => {
+    const tip = document.createElement('div');
+    tip.className = 'hh-tip';
+    tip.hidden = true;
+    el.append(tip);
+    return {
+      show(x, y, title, lines) {
+        const b = document.createElement('b'); b.textContent = title;
+        tip.replaceChildren(b, ...lines.map((line) => { const s = document.createElement('span'); s.textContent = line; s.style.display = 'block'; return s; }));
+        tip.hidden = false;
+        const w = tip.offsetWidth, h = tip.offsetHeight;
+        tip.style.left = Math.max(0, Math.min(x + 12, el.clientWidth - w)) + 'px';
+        tip.style.top = Math.max(0, y - h - 10) + 'px';
+      },
+      hide() { tip.hidden = true; },
+    };
+  };
+  const message = (el, text) => { const p = document.createElement('p'); p.className = 'hh-empty'; p.textContent = text; el.replaceChildren(p); };
+
+  dash.draw('buy-scatter', (el) => {
+    const d = dash.data('buy');
+    if (d.status === 'error') return message(el, 'This chart could not be loaded.');
+    if (d.status !== 'ok') return el.replaceChildren('—');
+    const rows = (window.hh.buyRows() || []).filter((r) => num(r.size_sqm) !== null && num(r.price) !== null);
+    if (!rows.length) return message(el, 'No houses with a floor area match these filters.');
+
+    const width = el.clientWidth || 600, height = 340;
+    const m = { top: 14, right: 30, bottom: 40, left: 52 };
+    const x = d3.scaleLinear().domain(d3.extent(rows, (r) => num(r.size_sqm))).nice().range([m.left, width - m.right]);
+    const yMax = Math.max(LISA_CAP * 1.05, d3.max(rows, (r) => num(r.price)));
+    const y = d3.scaleLinear().domain([d3.min(rows, (r) => num(r.price)) * 0.9, yMax]).nice().range([height - m.bottom, m.top]);
+
+    const svg = d3.create('svg').attr('viewBox', [0, 0, width, height]).attr('height', height)
+      .attr('role', 'img').attr('aria-label', 'Scatter of asking price against floor area for ' + rows.length + ' houses to buy, with the £450,000 LISA cap marked');
+    svg.append('g').attr('transform', 'translate(0,' + (height - m.bottom) + ')')
+      .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(width / 90))).tickFormat((v) => v + ' m²').tickSizeOuter(0));
+    svg.append('g').attr('transform', 'translate(' + m.left + ',0)')
+      .call(d3.axisLeft(y).ticks(6).tickFormat(short).tickSize(-(width - m.left - m.right)))
+      .call((g) => g.select('.domain').remove());
+    svg.append('line').attr('x1', m.left).attr('x2', width - m.right).attr('y1', y(LISA_CAP)).attr('y2', y(LISA_CAP))
+      .style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
+    svg.append('text').attr('class', 'hh-axis-label').attr('x', width - m.right).attr('y', y(LISA_CAP) - 5).attr('text-anchor', 'end').text('LISA cap £450,000');
+
+    const tip = tipFor(el);
+    svg.append('g').selectAll('circle').data(rows).join('circle')
+      .attr('class', 'hh-dot').attr('cx', (r) => x(num(r.size_sqm))).attr('cy', (r) => y(num(r.price))).attr('r', 5)
+      .style('fill', dash.colors[0]).style('fill-opacity', 0.65).style('stroke', dash.colors[0])
+      .on('pointerenter pointermove', (event, r) => {
+        const [px, py] = d3.pointer(event, el);
+        tip.show(px, py, r.address, [
+          money(r.price) + ' · ' + d3.format(',.0f')(num(r.size_sqm)) + ' m² · ' + money(r.price_per_sqm) + ' per m²',
+          (r.area || '') + ' · ' + (r.bedrooms || '?') + ' bed ' + (r.property_type || ''),
+          'Offer ' + money(r.offer_price) + ' · score ' + d3.format('.1f')(num(r.score)) + ', ranked ' + r.rank,
+        ]);
+      })
+      .on('pointerleave', () => tip.hide())
+      .on('click', (event, r) => { const u = window.hh.safeUrl(r.url); if (u) window.open(u, '_blank', 'noopener'); });
+    el.replaceChildren(svg.node(), el.lastChild);
+  });
+
+  dash.draw('sold-trend', (el) => {
+    const d = dash.data('sold_quarterly');
+    if (d.status === 'error') return message(el, 'This chart could not be loaded.');
+    if (d.status !== 'ok' || !d.data || !d.data.length) return el.replaceChildren('—');
+    const rows = d.data;
+    const series = [['detached', 'Detached'], ['semi', 'Semi-detached'], ['terraced', 'Terraced']];
+
+    const width = el.clientWidth || 600, height = 340;
+    const m = { top: 14, right: 104, bottom: 34, left: 52 };
+    const x = d3.scalePoint().domain(rows.map((r) => r.quarter)).range([m.left, width - m.right]).padding(0.3);
+    const values = rows.flatMap((r) => series.map(([key]) => r[key])).filter((v) => v !== null);
+    const y = d3.scaleLinear().domain([d3.min(values) * 0.9, d3.max(values) * 1.05]).nice().range([height - m.bottom, m.top]);
+    const every = Math.ceil(rows.length / Math.max(2, Math.floor((width - m.left - m.right) / 70)));
+
+    const svg = d3.create('svg').attr('viewBox', [0, 0, width, height]).attr('height', height)
+      .attr('role', 'img').attr('aria-label', 'Line chart of the median sold price of detached, semi-detached and terraced freehold houses by quarter');
+    svg.append('g').attr('transform', 'translate(0,' + (height - m.bottom) + ')')
+      .call(d3.axisBottom(x).tickValues(rows.map((r) => r.quarter).filter((_, i) => i % every === 0)).tickSizeOuter(0));
+    svg.append('g').attr('transform', 'translate(' + m.left + ',0)')
+      .call(d3.axisLeft(y).ticks(6).tickFormat(short).tickSize(-(width - m.left - m.right)))
+      .call((g) => g.select('.domain').remove());
+
+    const tip = tipFor(el);
+    series.forEach(([key, label], i) => {
+      const points = rows.filter((r) => r[key] !== null);
+      if (!points.length) return;
+      const color = dash.colors[i];
+      svg.append('path').datum(points).attr('fill', 'none').style('stroke', color).attr('stroke-width', 2)
+        .attr('d', d3.line().x((r) => x(r.quarter)).y((r) => y(r[key])));
+      svg.append('g').selectAll('circle').data(points).join('circle')
+        .attr('class', 'hh-dot').attr('cx', (r) => x(r.quarter)).attr('cy', (r) => y(r[key])).attr('r', 4.5).style('fill', color)
+        .on('pointerenter pointermove', (event, r) => {
+          const [px, py] = d3.pointer(event, el);
+          tip.show(px, py, label + ', ' + r.quarter, [money(r[key]) + ' median', r[key + '_sales'] + ' sales']);
+        })
+        .on('pointerleave', () => tip.hide());
+      const last = points[points.length - 1];
+      svg.append('text').attr('class', 'hh-axis-label').attr('x', x(last.quarter) + 9).attr('y', y(last[key])).attr('dy', '0.35em')
+        .style('fill', color).text(label);
+    });
+    el.replaceChildren(svg.node(), el.lastChild);
+  });
+
+  // One time-series chart for the two market cards.
+  const points = (rows, name) => rows.filter((r) => r.series === name && num(r.value) !== null)
+    .map((r) => ({ date: new Date(r.period.length === 7 ? r.period + '-01' : r.period), value: num(r.value) }))
+    .sort((a, b) => a.date - b.date);
+  const month = d3.utcFormat('%b %Y');
+
+  const timeChart = (el, { lines, steps, yFormat, label, tipLines, rightMargin, zeroLine }) => {
+    const all = lines.flatMap((l) => l.points);
+    const width = el.clientWidth || 600, height = 340;
+    const m = { top: 14, right: rightMargin, bottom: 34, left: 52 };
+    const [start, end] = d3.extent(all, (p) => p.date);
+    const x = d3.scaleUtc().domain([start, end]).range([m.left, width - m.right]);
+    const stepPoints = steps.map((st) => {
+      const inside = st.points.filter((p) => p.date > start && p.date <= end);
+      const before = st.points.filter((p) => p.date <= start).pop();
+      const first = before ? [{ date: start, value: before.value }] : [];
+      const list = [...first, ...inside];
+      return { ...st, points: list.length ? [...list, { date: end, value: list[list.length - 1].value }] : [] };
+    });
+    const values = [...all, ...stepPoints.flatMap((st) => st.points)].map((p) => p.value);
+    const pad = (d3.max(values) - d3.min(values)) * 0.08 || 1;
+    const low = zeroLine ? Math.min(0, d3.min(values) - pad) : d3.min(values) - pad;
+    const high = zeroLine ? Math.max(0, d3.max(values) + pad) : d3.max(values) + pad;
+    const y = d3.scaleLinear().domain([low, high]).nice().range([height - m.bottom, m.top]);
+
+    const svg = d3.create('svg').attr('viewBox', [0, 0, width, height]).attr('height', height).attr('role', 'img').attr('aria-label', label);
+    svg.append('g').attr('transform', 'translate(0,' + (height - m.bottom) + ')')
+      .call(d3.axisBottom(x).ticks(Math.max(2, Math.floor((width - m.left - m.right) / 90))).tickFormat(month).tickSizeOuter(0));
+    svg.append('g').attr('transform', 'translate(' + m.left + ',0)')
+      .call(d3.axisLeft(y).ticks(6).tickFormat(yFormat).tickSize(-(width - m.left - m.right)))
+      .call((g) => g.select('.domain').remove());
+
+    if (zeroLine) {
+      svg.append('line').attr('x1', m.left).attr('x2', width - m.right).attr('y1', y(0)).attr('y2', y(0))
+        .style('stroke', 'var(--cds-chart-reference)').attr('stroke-width', 1.5);
+    }
+    const ends = [];
+    for (const st of stepPoints) {
+      if (!st.points.length) continue;
+      svg.append('path').datum(st.points).attr('fill', 'none').style('stroke', 'var(--cds-chart-muted)').attr('stroke-width', 2)
+        .attr('d', d3.line().curve(d3.curveStepAfter).x((p) => x(p.date)).y((p) => y(p.value)));
+      ends.push({ name: st.name, y: y(st.points[st.points.length - 1].value), color: 'var(--cds-text-secondary)' });
+    }
+    const tip = tipFor(el);
+    lines.forEach((line, i) => {
+      if (!line.points.length) return;
+      const color = dash.colors[i];
+      svg.append('path').datum(line.points).attr('fill', 'none').style('stroke', color).attr('stroke-width', 2)
+        .attr('d', d3.line().x((p) => x(p.date)).y((p) => y(p.value)));
+      svg.append('g').selectAll('circle').data(line.points).join('circle')
+        .attr('class', 'hh-dot').attr('cx', (p) => x(p.date)).attr('cy', (p) => y(p.value)).attr('r', 3.5).style('fill', color)
+        .on('pointerenter pointermove', (event, p) => {
+          const [px, py] = d3.pointer(event, el);
+          tip.show(px, py, line.name + ', ' + month(p.date), tipLines(p, line));
+        })
+        .on('pointerleave', () => tip.hide());
+      ends.push({ name: line.name, y: y(line.points[line.points.length - 1].value), color });
+    });
+    // End labels, nudged apart where two lines finish close together.
+    ends.sort((a, b) => a.y - b.y);
+    for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+    if (rightMargin > 30) for (const e of ends) {
+      svg.append('text').attr('class', 'hh-axis-label').attr('x', width - m.right + 8).attr('y', e.y).attr('dy', '0.35em').style('fill', e.color).text(e.name);
+    }
+    el.replaceChildren(svg.node(), el.lastChild);
+  };
+
+  dash.draw('market-rates', (el) => {
+    const d = dash.data('market_series');
+    if (d.status === 'error') return message(el, 'This chart could not be loaded.');
+    if (d.status !== 'ok') return el.replaceChildren('—');
+    const lines = [{ name: '2-year fix', points: points(d.data, 'fix_2yr') }, { name: '5-year fix', points: points(d.data, 'fix_5yr') }];
+    if (!lines[0].points.length) return message(el, 'No mortgage rates are loaded yet.');
+    timeChart(el, {
+      lines, steps: [{ name: 'Bank Rate', points: points(d.data, 'bank_rate') }], rightMargin: 84,
+      yFormat: (v) => d3.format('.1f')(v) + '%', tipLines: (p) => [d3.format('.2f')(p.value) + '%'],
+      label: 'Line chart of the average quoted 2-year and 5-year fixed mortgage rates on a 90% loan, with Bank Rate, by month',
+    });
+  });
+
+  dash.draw('market-hpi', (el) => {
+    const d = dash.data('market_series');
+    if (d.status === 'error') return message(el, 'This chart could not be loaded.');
+    if (d.status !== 'ok') return el.replaceChildren('—');
+    const annual = points(d.data, 'hpi_annual_change');
+    if (!annual.length) return message(el, 'No house price index is loaded yet.');
+    const prices = new Map(points(d.data, 'hpi_average_price').map((p) => [+p.date, p.value]));
+    timeChart(el, {
+      lines: [{ name: 'Change on a year earlier', points: annual }], steps: [], rightMargin: 16, zeroLine: true,
+      yFormat: (v) => d3.format('+.0f')(v) + '%',
+      tipLines: (p) => [d3.format('+.1f')(p.value) + '% on a year earlier', prices.has(+p.date) ? 'Average price ' + money(prices.get(+p.date)) : ''].filter(Boolean),
+      label: 'Line chart of the yearly change in the average house price in Cheshire West and Chester, by month, with a zero line',
+    });
+  });
+</script>

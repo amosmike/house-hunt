@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from house_hunt import db, market, pipeline, rightmove, scoring, sold
+from house_hunt import dashboard, db, market, pipeline, rightmove, scoring, sold
 
 TODAY = date(2026, 12, 29)
 AREAS = {
@@ -380,3 +380,18 @@ def test_assess_reads_rates_prices_and_the_tracked_market(tmp_path):
     assert by_key["stock"]["reading"] is None and by_key["sold_gap"]["reading"] is None
     assert (result["for_buyers"], result["for_sellers"], result["neutral"]) == (2, 1, 1)
     assert result["verdict"] == "Conditions are mixed"
+
+
+# ---------------------------------------------------------------- dashboard
+
+
+def test_dashboard_builds_one_self_contained_file(tmp_path):
+    for name in dashboard.DATASETS:
+        (tmp_path / f"{name}.csv").write_text("id,address\n1,\"A </script> Street\"\n")
+    out = dashboard.build(tmp_path, tmp_path / "out" / "dashboard.html", TODAY)
+    html = out.read_text()
+    assert "__DATA__" not in html and "__D3__" not in html and "__PAGE__" not in html and "__BUILT__" not in html
+    assert "Built 29 December 2026" in html and "d3js.org" in html
+    assert "A <\\/script> Street" in html                    # data cannot close its own script tag
+    assert "<script>(function () {" in html                   # each page script gets its own scope
+    assert html.count("<script") == html.count("</script>")
