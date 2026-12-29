@@ -6,7 +6,7 @@ from pathlib import Path
 
 import yaml
 
-from . import db, pipeline, report
+from . import db, market, pipeline, report, sold
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -20,6 +20,8 @@ def main() -> None:
     p_scrape.add_argument("--max-details", type=int, default=None,
                           help="cap on property pages fetched per channel (the rest wait for the next run)")
     sub.add_parser("rescore", help="re-score and re-export without fetching (after editing config.yaml)")
+    sub.add_parser("sold", help="refresh Land Registry sold prices now, then re-score")
+    sub.add_parser("market", help="refresh mortgage rates and the house price index now, then re-score")
     p_email = sub.add_parser("email", help="build the weekly digest and send it")
     p_email.add_argument("--dry-run", action="store_true", help="write the HTML to reports/ but do not send")
     args = parser.parse_args()
@@ -33,14 +35,24 @@ def main() -> None:
     today = pipeline.today_uk()
     conn = db.connect(args.db)
 
-    if args.command in ("scrape", "rescore"):
+    if args.command in ("scrape", "rescore", "sold", "market"):
         if args.command == "scrape":
             pipeline.scrape(conn, cfg, today, args.max_details)
+        elif args.command == "sold":
+            print(f"Loaded {sold.refresh(conn, cfg, today, force=True)} Land Registry sales")
+            print(f"Matched {sold.match_sales(conn, today)} tracked houses to their sale")
+        elif args.command == "market":
+            print(f"Loaded {market.refresh(conn, cfg, today, force=True)} rate and price-index points")
         pipeline.rescore(conn, cfg, today, notes)
         report.export_csv(conn, notes, args.db.parent)
-        print(f"Wrote {args.db.parent / 'buy.csv'} and rent.csv")
+        report.export_sold_csv(conn, sold.load_sales(conn, cfg), args.db.parent)
+        assessment = market.assess(conn, cfg, today)
+        report.export_market_csv(conn, assessment, args.db.parent)
+        print(f"Wrote buy.csv, rent.csv, sold.csv, market.csv and market_series.csv to {args.db.parent}")
+        print(f"Market: {assessment['verdict']} ({assessment['for_buyers']} good for buyers, "
+              f"{assessment['for_sellers']} bad, {assessment['neutral']} neutral)")
     else:
-        subject, html = report.render(report.build_digest(conn, cfg, notes, today))
+        subject, html = report.render(report.build_digest(conn, cfg, notes, today, market.assess(conn, cfg, today)))
         out = ROOT / "reports" / f"{today.isoformat()}.html"
         out.parent.mkdir(exist_ok=True)
         out.write_text(html)

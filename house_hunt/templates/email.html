@@ -21,10 +21,10 @@
         {%- if r.price_qualifier %} <span style="font-size:13px;font-weight:normal;color:#6b6960;">{{ r.price_qualifier }}</span>{% endif %}
       </div>
       {%- if channel == 'buy' %}
-      <div style="font-size:13px;margin-top:4px;">Low offer to try: <b>{{ r.target_price|money }}</b> ({{ r.est_discount_pct }}% off){% if r.lisa_gap == 0 %} &middot; LISA: yes{% endif %}</div>
+      <div style="font-size:13px;margin-top:6px;line-height:1.5;background:#f4f3ee;border-radius:6px;padding:8px 10px;">{{ r.offer_why }}{% if r.lisa_gap == 0 %} LISA: yes.{% endif %}</div>
       {%- endif %}
       <div style="font-size:13px;color:#44423b;margin-top:6px;line-height:1.5;">
-        {%- for s in r.signal_list %}&bull; {{ s }}<br>{% endfor -%}
+        {%- for s in (r.signal_list[1:] if channel == 'buy' else r.signal_list) %}&bull; {{ s }}<br>{% endfor -%}
       </div>
       <div style="font-size:11px;color:#8b897f;margin-top:6px;">
         Area {{ (r.score_area * 10)|round|int }}/10 &middot; Value {{ (r.score_value * 10)|round|int }}/10
@@ -57,6 +57,16 @@
 
 {%- if s.top %}{{ heading('Best of the rest, still available') }}{% for r in s.top %}{{ card(r, channel) }}{% endfor %}{% endif %}
 
+{%- if s.sold %}
+{{ heading('What tracked houses sold for') }}
+<ul style="font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#44423b;line-height:1.6;">
+  {%- for r in s.sold %}<li><a href="{{ r.url }}" style="color:#1d4f73;">{{ r.address }}</a>: asking {{ r.price|money }}, sold {{ r.sold_price|money }} ({{ (r.sold_price / r.price - 1)|pct }}) on {{ r.sold_on }}</li>{% endfor %}
+</ul>
+{%- if s.sold_count >= 5 %}
+<p style="font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#6b6960;">Across all {{ s.sold_count }} tracked houses with a known sale price, the average is {{ s.sold_avg_vs_asking|pct }} against the last asking price.</p>
+{%- endif %}
+{%- endif %}
+
 {%- if s.gone_starred %}
 {{ heading('Gone from your shortlist') }}
 <ul style="font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#44423b;">
@@ -74,6 +84,21 @@
 <h1 style="font-family:Helvetica,Arial,sans-serif;font-size:26px;color:#22211d;margin:8px 0 2px;">Chester house hunt</h1>
 <div style="font-family:Helvetica,Arial,sans-serif;font-size:14px;color:#6b6960;">Week to {{ today.strftime('%d %B %Y') }}. Listings first seen since {{ since.strftime('%d %B') }}, best score first.</div>
 
+{%- if market and market.indicators %}
+<h2 style="font-family:Helvetica,Arial,sans-serif;font-size:22px;color:#22211d;margin:28px 0 4px;">Is it a good time to buy?</h2>
+<div style="font-family:Helvetica,Arial,sans-serif;font-size:15px;color:#22211d;margin-bottom:8px;"><b>{{ market.verdict }}.</b> {{ market.for_buyers }} signs are good for buyers, {{ market.for_sellers }} bad, {{ market.neutral }} neutral.</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #e3e1da;border-radius:8px;background:#ffffff;font-family:Helvetica,Arial,sans-serif;font-size:13px;color:#22211d;">
+  {%- for i in market.indicators %}
+  <tr>
+    <td style="padding:8px 12px;border-bottom:1px solid #eeece6;">{{ i.label }}<div style="font-size:11px;color:#8b897f;">{{ i.note }}</div></td>
+    <td align="right" style="padding:8px 12px;border-bottom:1px solid #eeece6;font-weight:bold;white-space:nowrap;">{{ i.value }}</td>
+    <td align="right" style="padding:8px 12px;border-bottom:1px solid #eeece6;white-space:nowrap;color:{% if i.reading == 1 %}#2f6b45{% elif i.reading == -1 %}#9a3324{% else %}#8b897f{% endif %};">{{ i.reading_text }}</td>
+  </tr>
+  {%- endfor %}
+</table>
+<div style="font-family:Helvetica,Arial,sans-serif;font-size:11px;color:#8b897f;margin-top:6px;">This reads today's conditions. It cannot say where prices or rates go next.</div>
+{%- endif %}
+
 {{ section('To buy', buy, 'buy') }}
 {{ section('To rent', rent, 'rent') }}
 
@@ -81,7 +106,8 @@
 <b>How the score works.</b> Out of 100.
 Buying: area {{ (weights.buy.area * 100)|round|int }}%, price per m&sup2; against similar homes {{ (weights.buy.value * 100)|round|int }}%, how likely a low offer lands {{ (weights.buy.negotiability * 100)|round|int }}%, fit with the {{ lisa_cap|money }} LISA cap {{ (weights.buy.lisa * 100)|round|int }}%.
 Renting: area {{ (weights.rent.area * 100)|round|int }}%, rent against other homes with the same bedrooms {{ (weights.rent.value * 100)|round|int }}%, parking and pets {{ (weights.rent.extras * 100)|round|int }}%.
-The "low offer to try" is a rule of thumb from time on the market, reductions and the listing's wording, not a valuation.
+Sold prices are HM Land Registry's, shown for reference; they carry no floor area, so they do not move the score.
+The offer on each house is a rule of thumb, not a valuation: it starts from what homes typically go for against asking, then moves with time on the market, reductions, the listing's wording and how the price compares with similar homes.
 Every tracked listing, with links, is in data/buy.csv and data/rent.csv in the repo. To hide one from these emails, add it to notes.csv as rejected.
 </div>
 

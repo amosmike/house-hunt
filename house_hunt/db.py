@@ -54,8 +54,9 @@ CREATE TABLE IF NOT EXISTS listings (
     price_per_sqm       REAL,
     benchmark           REAL,                  -- what it was compared against
     value_vs_benchmark  REAL,                  -- -0.10 = 10% cheaper than the benchmark
-    est_discount_pct    REAL,
-    target_price        INTEGER,
+    offer_price         INTEGER,               -- what to offer
+    offer_vs_asking     REAL,                  -- -0.05 = 5% under asking
+    offer_why           TEXT,
     lisa_gap            INTEGER,               -- pounds over the LISA cap, 0 if under
     signals             TEXT,                  -- JSON list of plain-English reasons
     rank                INTEGER
@@ -78,6 +79,45 @@ CREATE TABLE IF NOT EXISTS score_history (
     PRIMARY KEY (listing_id, run_date)
 );
 
+CREATE TABLE IF NOT EXISTS sold_prices (       -- HM Land Registry Price Paid Data
+    id            TEXT PRIMARY KEY,
+    price         INTEGER NOT NULL,
+    sold_on       TEXT NOT NULL,
+    postcode      TEXT,
+    property_type TEXT,                         -- D | S | T | F | O
+    new_build     INTEGER,
+    tenure        TEXT,                         -- F | L
+    paon          TEXT,                         -- house number or name
+    saon          TEXT,
+    street        TEXT,
+    locality      TEXT
+);
+CREATE INDEX IF NOT EXISTS sold_prices_postcode ON sold_prices (postcode);
+
+CREATE TABLE IF NOT EXISTS postcodes (postcode TEXT PRIMARY KEY, lat REAL, lon REAL);
+
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
+
+CREATE TABLE IF NOT EXISTS market_series (     -- mortgage rates, Bank Rate, local house price index
+    series TEXT NOT NULL,
+    period TEXT NOT NULL,                       -- YYYY-MM, or the day Bank Rate changed
+    value  REAL NOT NULL,
+    PRIMARY KEY (series, period)
+);
+
+CREATE TABLE IF NOT EXISTS market_snapshots (  -- the tracked market, one row a day
+    run_date       TEXT NOT NULL,
+    channel        TEXT NOT NULL,
+    on_market      INTEGER,
+    new_7d         INTEGER,
+    gone_7d        INTEGER,
+    reduced_share  REAL,
+    median_days    REAL,
+    median_price   REAL,
+    median_per_sqm REAL,
+    PRIMARY KEY (run_date, channel)
+);
+
 CREATE TABLE IF NOT EXISTS runs (
     run_at        TEXT NOT NULL,
     channel       TEXT NOT NULL,
@@ -87,6 +127,23 @@ CREATE TABLE IF NOT EXISTS runs (
     removed       INTEGER
 );
 """
+
+# Columns added after the first release: connect() adds any that an older database lacks.
+ADDED_COLUMNS = {
+    "street_sales": "INTEGER",       # sales on the same street in the sold-price window
+    "street_median": "INTEGER",
+    "area_sold_median": "INTEGER",   # median sold price, same area and house type
+    "area_sold_n": "INTEGER",
+    "sold_id": "TEXT",               # the Land Registry sale matched to this listing
+    "sold_price": "INTEGER",
+    "sold_on": "TEXT",
+    "sold_match": "TEXT",            # how sure the match is
+    "sold_matched_on": "TEXT",
+    "offer_price": "INTEGER",
+    "offer_vs_asking": "REAL",
+    "offer_why": "TEXT",
+}
+DROPPED_COLUMNS = ["est_discount_pct", "target_price"]  # replaced by the offer columns
 
 SEARCH_FIELDS = [
     "channel", "url", "address", "lat", "lon", "property_type", "bedrooms", "bathrooms",
@@ -98,8 +155,9 @@ DETAIL_FIELDS = [
 ]
 SCORE_FIELDS = [
     "area", "score", "score_area", "score_value", "score_negotiability", "score_lisa",
-    "score_extras", "price_per_sqm", "benchmark", "value_vs_benchmark", "est_discount_pct",
-    "target_price", "lisa_gap", "signals", "rank",
+    "score_extras", "price_per_sqm", "benchmark", "value_vs_benchmark", "offer_price",
+    "offer_vs_asking", "offer_why", "lisa_gap", "signals", "rank",
+    "street_sales", "street_median", "area_sold_median", "area_sold_n",
 ]
 
 
@@ -108,6 +166,13 @@ def connect(path: str | Path) -> sqlite3.Connection:
     conn = sqlite3.connect(path)
     conn.row_factory = sqlite3.Row
     conn.executescript(SCHEMA)
+    existing = {r["name"] for r in conn.execute("PRAGMA table_info(listings)")}
+    for column, kind in ADDED_COLUMNS.items():
+        if column not in existing:
+            conn.execute(f"ALTER TABLE listings ADD COLUMN {column} {kind}")
+    for column in DROPPED_COLUMNS:
+        if column in existing:
+            conn.execute(f"ALTER TABLE listings DROP COLUMN {column}")
     return conn
 
 

@@ -120,9 +120,15 @@ def value_score(ratio: float | None, confidence: float = 1.0) -> float:
 
 
 def negotiability(row: dict, today: date, history: list[tuple[str, int]], keywords: set[str],
-                  value_ratio: float | None) -> tuple[float, list[str]]:
-    """0-1: how likely a below-asking offer lands. Heuristic, from what the listing shows."""
-    score, signals = 0.3, []
+                  value_ratio: float | None) -> tuple[float, list[str], list[str], list[str]]:
+    """How much leverage a buyer has, 0-1, from what the listing shows.
+
+    Returns (score, reasons to offer less, reasons to offer more, plain facts).
+    """
+    score = 0.3
+    down: list[str] = []
+    up: list[str] = []
+    facts: list[str] = []
 
     days = (today - date.fromisoformat(row["listed_on"])).days if row.get("listed_on") else None
     if days is not None:
@@ -134,7 +140,12 @@ def negotiability(row: dict, today: date, history: list[tuple[str, int]], keywor
             score += 0.10
         elif days < 14:
             score -= 0.10
-        signals.append(f"On the market {days} days" if days >= 14 else f"New: listed {days} days ago")
+        if days >= 30:
+            down.append(f"on the market {days} days")
+        elif days < 14:
+            up.append(f"listed only {days} days ago")
+        else:
+            facts.append(f"On the market {days} days")
 
     drops = sum(1 for (_, a), (_, b) in zip(history, history[1:]) if b < a)
     first = history[0][1] if history else row.get("price")
@@ -144,108 +155,158 @@ def negotiability(row: dict, today: date, history: list[tuple[str, int]], keywor
         if drops >= 2 or total_drop >= 0.05:
             score += 0.10
         if total_drop > 0:
-            signals.append(f"Reduced {total_drop:.1%} since first seen (was £{first:,})")
+            down.append(f"already reduced {total_drop:.1%} (was £{first:,})")
         else:
-            signals.append(f"Reduced on {date.fromisoformat(row['rm_reduced_on']):%d %b %Y}")
+            down.append(f"already reduced ({date.fromisoformat(row['rm_reduced_on']):%-d %b %Y})")
 
-    qualifier = (row.get("price_qualifier") or "").strip().lower()
-    if qualifier in ("offers over", "offers in excess of"):
+    qualifier = (row.get("price_qualifier") or "").strip()
+    if qualifier.lower() in ("offers over", "offers in excess of"):
         score -= 0.10
-        signals.append(f"Priced as '{row['price_qualifier']}'")
-    elif qualifier == "fixed price":
+        up.append(f"priced as '{qualifier}'")
+    elif qualifier.lower() == "fixed price":
         score -= 0.20
-        signals.append("Fixed price")
-    elif qualifier in ("offers in region of", "guide price", "offers invited", "from"):
+        up.append("fixed price")
+    elif qualifier.lower() in ("offers in region of", "guide price", "offers invited", "from"):
         score += 0.05
-        signals.append(f"Priced as '{row['price_qualifier']}'")
+        down.append(f"priced as '{qualifier}'")
 
     if "no_chain" in keywords:
         score += 0.10
-        signals.append("No chain")
+        down.append("no chain")
     if "motivated" in keywords:
         score += 0.10
-        signals.append("Wording suggests a keen seller")
+        down.append("wording suggests a keen seller")
     if "probate" in keywords:
         score += 0.05
-        signals.append("Probate or executor sale")
+        down.append("probate or executor sale")
     if "needs_work" in keywords:
         score += 0.05
-        signals.append("Needs work")
+        down.append("needs work")
     if value_ratio is not None and value_ratio > 1.15:
-        score += 0.10
-        signals.append("Priced well above similar homes, so room to come down")
-    return clamp(score), signals
+        score += 0.10  # the wording for this comes from the value side of the offer
+    return clamp(score), down, up, facts
 
 
-def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tuple[str, int]]) -> dict:
+def recommend_offer(price: int, ratio: float | None, confidence: float, leverage: float,
+                    cfg: dict) -> tuple[int, float, float, bool]:
+    """What to offer: (pounds, fraction against asking, the part due to value, held at the LISA cap?).
+
+    Starts from what homes typically go for against asking, moves up for a house that is cheap
+    for what it is or has little leverage against it, and down for the opposite.
+    """
+    typical = cfg.get("typical_discount", 0.035)
+    value_adj = clamp((1 - ratio) * 0.25 * confidence, -0.04, 0.04) if ratio else 0.0
+    leverage_adj = -(leverage - 0.3) * 0.12
+    pct = clamp(-typical + value_adj + leverage_adj, -0.12, 0.05)
+    offer = int(round(price * (1 + pct), -3))
+
+    cap = cfg.get("lisa_price_cap", 450000)
+    capped = price <= cap < offer or cap < offer <= cap * 1.03
+    if capped:
+        offer = cap  # a few thousand more is never worth losing the LISA
+    return offer, offer / price - 1, value_adj, capped
+
+
+def offer_line(offer: int, pct: float, down: list[str], up: list[str]) -> str:
+    if abs(pct) < 0.005:
+        head = f"Offer the asking price, £{offer:,}."
+    else:
+        head = f"Offer £{offer:,}, {abs(pct):.1%} {'under' if pct < 0 else 'over'} asking."
+    parts = [head]
+    if down:
+        parts.append("Pulls it down: " + "; ".join(down) + ".")
+    if up:
+        parts.append("Pulls it up: " + "; ".join(up) + ".")
+    return " ".join(parts)
+
+
+def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tuple[str, int]],
+              sold: tuple[dict, list[str]] | None = None) -> dict:
     weights = cfg["weights"]
     cap = cfg.get("lisa_price_cap", 450000)
     keywords = find_keywords(*listing_text(row))
     price = row["price"]
-    signals: list[str] = []
+    facts: list[str] = []
 
     ppsqm = benchmark = ratio = None
     confidence = 1.0
+    compared_to = "similar homes"
     if row.get("size_sqm"):
         ppsqm = price / row["size_sqm"]
         benchmark = bench["sqm_by_area"].get(row["area"]) or bench["sqm_overall"]
         scope = row["area"] if row["area"] in bench["sqm_by_area"] else "Chester"
         if benchmark:
             ratio = ppsqm / benchmark
-            signals.append(f"£{ppsqm:,.0f} per m², {versus(ratio)} the {scope} median (£{benchmark:,.0f})")
+            facts.append(f"£{ppsqm:,.0f} per m², {versus(ratio)} the {scope} median (£{benchmark:,.0f})")
     else:
         benchmark = bench["price_by_beds"].get(row.get("bedrooms"))
         confidence = 0.6  # price per bedroom is a much rougher guide
+        compared_to = f"other {row.get('bedrooms')}-beds"
         if benchmark:
             ratio = price / benchmark
-            signals.append(f"No floor area listed; {versus(ratio)} the median "
-                           f"{row['bedrooms']}-bed (£{benchmark:,.0f})")
+            facts.append(f"No floor area listed; {versus(ratio)} the median "
+                         f"{row['bedrooms']}-bed (£{benchmark:,.0f})")
         else:
-            signals.append("No floor area listed")
+            facts.append("No floor area listed")
     value = value_score(ratio, confidence)
 
-    nego, nego_signals = negotiability(row, today, history, keywords, ratio)
-    signals += nego_signals
-    discount = 0.01 + 0.09 * nego
-    target = int(round(price * (1 - discount), -3))
+    sold_columns, sold_signals = sold or ({}, [])
+    facts += sold_signals  # for reference only: sold prices carry no floor area, so they do not move the score
 
+    leverage, down, up, leverage_facts = negotiability(row, today, history, keywords, ratio)
+    facts += leverage_facts
+    offer, offer_pct, value_adj, capped = recommend_offer(price, ratio, confidence, leverage, cfg)
+    typical = cfg.get("typical_discount", 0.035)
+    down.insert(0, cfg.get("typical_source") or f"homes typically go about {typical:.1%} under asking")
+    if value_adj >= 0.01:
+        up.append(f"{abs(1 - ratio):.0%} cheaper than {compared_to}")
+    elif value_adj <= -0.01:
+        down.append(f"{abs(1 - ratio):.0%} dearer than {compared_to}")
+
+    if capped:
+        down.append(f"held at the £{cap:,} LISA cap")
     gap = max(0, price - cap)
     if gap == 0:
         lisa = 1.0
     else:
         needed = gap / price
         lisa = 0.8 * clamp(1 - needed / 0.10)
-        verdict = "plausible" if needed <= discount else "a stretch"
-        signals.append(f"£{gap:,} ({needed:.1%}) over the £{cap:,} LISA cap: {verdict}")
+        if offer <= cap:
+            facts.append(f"Asking is £{gap:,} over the £{cap:,} LISA cap; the offer is at or under it")
+        else:
+            facts.append(f"£{gap:,} ({needed:.1%}) over the £{cap:,} LISA cap: a stretch")
+    why = offer_line(offer, offer_pct, down, up)
 
     total = 100 * (weights["area"] * row["area_rating"] / 10 + weights["value"] * value
-                   + weights["negotiability"] * nego + weights["lisa"] * lisa)
+                   + weights["negotiability"] * leverage + weights["lisa"] * lisa)
     if not row.get("tenure"):
-        signals.append("Tenure not stated: check it is freehold")
+        facts.append("Tenure not stated: check it is freehold")
     elif row["tenure"].upper() != "FREEHOLD":
         total -= 5
-        signals.append(row["tenure"].replace("_", " ").capitalize())
+        facts.append(row["tenure"].replace("_", " ").capitalize())
     if row.get("flooded"):
         total -= 5
-        signals.append("Flooded in the last five years")
+        facts.append("Flooded in the last five years")
     if "cash_only" in keywords:
         total -= 30
-        signals.append("Cash buyers only")
+        facts.append("Cash buyers only")
 
     return {
         "area": row["area"],
         "score": round(clamp(total, 0, 100), 1),
         "score_area": round(row["area_rating"] / 10, 3),
         "score_value": round(value, 3),
-        "score_negotiability": round(nego, 3),
+        "score_negotiability": round(leverage, 3),
         "score_lisa": round(lisa, 3),
         "price_per_sqm": round(ppsqm) if ppsqm else None,
         "benchmark": round(benchmark) if benchmark else None,
         "value_vs_benchmark": round(ratio - 1, 3) if ratio else None,
-        "est_discount_pct": round(discount * 100, 1),
-        "target_price": target,
+        "offer_price": offer,
+        "offer_vs_asking": round(offer_pct, 4),
+        "offer_why": why,
         "lisa_gap": gap,
-        "signals": json.dumps(signals),
+        "signals": json.dumps([why, *facts]),
+        **sold_columns,
     }
 
 

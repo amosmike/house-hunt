@@ -13,13 +13,15 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 CSV_COLUMNS = [
-    "rank", "score", "status", "my_status", "address", "area", "postcode", "price", "price_qualifier",
+    "id", "rank", "score", "status", "my_status", "address", "area", "postcode", "price", "price_qualifier",
     "bedrooms", "bathrooms", "property_type", "size_sqm", "price_per_sqm", "value_vs_benchmark",
-    "est_discount_pct", "target_price", "lisa_gap", "score_area", "score_value", "score_negotiability",
+    "offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_area", "score_value", "score_negotiability",
     "score_lisa", "score_extras", "tenure", "council_tax_band", "listed_on", "first_seen", "last_seen",
-    "removed_on", "removed_reason", "first_price", "signals", "my_note", "agent", "url",
+    "removed_on", "removed_reason", "first_price", "street_sales", "street_median", "area_sold_median",
+    "sold_price", "sold_on", "sold_match", "signals", "my_note", "agent", "url",
 ]
-RENT_SKIP = {"est_discount_pct", "target_price", "lisa_gap", "score_negotiability", "score_lisa", "tenure"}
+RENT_SKIP = {"offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_negotiability", "score_lisa", "tenure",
+             "street_sales", "street_median", "area_sold_median", "sold_price", "sold_on", "sold_match"}
 BUY_SKIP = {"score_extras"}
 
 
@@ -56,7 +58,37 @@ def export_csv(conn: sqlite3.Connection, notes: dict[int, dict], out_dir: Path) 
                 writer.writerow({**row, "signals": "; ".join(row["signal_list"])})
 
 
-def build_digest(conn: sqlite3.Connection, cfg: dict, notes: dict[int, dict], today: date) -> dict:
+def export_sold_csv(conn: sqlite3.Connection, sales: list[dict], out_dir: Path) -> None:
+    """Land Registry sales, newest first."""
+    columns = ["sold_on", "price", "property_type", "tenure", "new_build", "paon", "saon", "street", "locality",
+               "postcode", "area"]
+    with (out_dir / "sold.csv").open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
+        writer.writeheader()
+        writer.writerows(sorted(sales, key=lambda s: s["sold_on"], reverse=True))
+
+
+def export_market_csv(conn: sqlite3.Connection, assessment: dict, out_dir: Path) -> None:
+    """market.csv: today's indicators. market_series.csv: the rates and price index behind the charts."""
+    with (out_dir / "market.csv").open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["key", "label", "value", "reading_text", "note"], extrasaction="ignore")
+        writer.writeheader()
+        writer.writerow({"key": "verdict", "label": "Overall", "value": assessment["verdict"],
+                         "reading_text": f"{assessment['for_buyers']} good for buyers, {assessment['for_sellers']} bad, "
+                                         f"{assessment['neutral']} neutral", "note": ""})
+        writer.writerows(assessment["indicators"])
+    with (out_dir / "market_series.csv").open("w", newline="") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["series", "period", "value"])
+        writer.writerows(conn.execute("SELECT series, period, value FROM market_series ORDER BY series, period"))
+        for r in conn.execute("SELECT * FROM market_snapshots WHERE channel = 'buy' ORDER BY run_date"):
+            for name in ("on_market", "reduced_share", "median_days", "median_price", "median_per_sqm"):
+                if r[name] is not None:
+                    writer.writerow([f"tracked_{name}", r["run_date"], r[name]])
+
+
+def build_digest(conn: sqlite3.Connection, cfg: dict, notes: dict[int, dict], today: date,
+                 assessment: dict | None = None) -> dict:
     email_cfg = cfg.get("email", {})
     since = (today - timedelta(days=email_cfg.get("new_within_days", 7))).isoformat()
     limit = email_cfg.get("max_per_section", 15)
@@ -77,6 +109,7 @@ def build_digest(conn: sqlite3.Connection, cfg: dict, notes: dict[int, dict], to
 
         shown = new_ids | {r["id"] for r in drops}
         gone = [r for r in rows if r["status"] == "removed" and (r["removed_on"] or "") > since]
+        sold = [r for r in rows if r["sold_price"]]
         sections[channel] = {
             "active_count": len(active),
             "new": new[:limit],
@@ -86,8 +119,13 @@ def build_digest(conn: sqlite3.Connection, cfg: dict, notes: dict[int, dict], to
             "top": [r for r in active if r["id"] not in shown][: email_cfg.get("top_still_available", 5)],
             "gone_count": len(gone),
             "gone_starred": [r for r in gone if r["my_status"] in ("shortlist", "viewed")],
+            # Tracked houses whose Land Registry sale price turned up this week.
+            "sold": [r for r in sold if (r["sold_matched_on"] or "") > since],
+            "sold_count": len(sold),
+            "sold_avg_vs_asking": sum(r["sold_price"] / r["price"] - 1 for r in sold) / len(sold) if sold else None,
         }
     return {"today": today, "since": date.fromisoformat(since), "buy": sections["buy"], "rent": sections["rent"],
+            "market": assessment,
             "lisa_cap": cfg["buy"].get("lisa_price_cap", 450000), "weights": {c: cfg[c]["weights"] for c in ("buy", "rent")}}
 
 

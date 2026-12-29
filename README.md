@@ -12,8 +12,10 @@ Houses only (detached, semi-detached, terraced). All of this is in [config.yaml]
 
 ## What you get
 
-- **A weekly email** (Saturday morning): new listings best score first, price drops, the best ones still available, and anything on your shortlist that has gone.
+- **A weekly email** (Saturday morning): a read on whether it is a good time to buy, then new listings best score first, each with a recommended offer, price drops, the best ones still available, and anything on your shortlist that has gone.
 - **`data/buy.csv` and `data/rent.csv`**: every listing ever tracked, ranked, with its link, price per m², score breakdown and the reasons behind it. GitHub shows these as searchable tables.
+- **`data/market.csv`** and **`data/market_series.csv`**: whether conditions favour buyers, and the mortgage-rate and price history behind it.
+- **`data/sold.csv`**: two years of actual sale prices in Chester from HM Land Registry.
 - **`data/properties.db`**: the SQLite database behind it, with price history and score history for each listing.
 - **`reports/`**: a copy of each email.
 
@@ -27,16 +29,57 @@ The scrape runs every day so that price drops, days on the market and listings t
 |---|---|---|
 | Area | 30% | Your 0-10 rating for the area, from `config.yaml` |
 | Value | 30% | Price per m² against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area listed it falls back to price against other homes with the same bedrooms, at reduced weight |
-| Haggle room | 25% | How likely a low offer lands: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
+| Leverage | 25% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
 | LISA | 15% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
 
-Each listing also gets a **low offer to try**: between 1% and 10% under asking, scaled by the haggle score. It is a rule of thumb, not a valuation.
+### The offer
+
+Each house to buy gets a recommended **offer**, which can be under, at or over the asking price, with the reasons spelled out:
+
+> Offer £284,000, 5.3% under asking. Pulls it down: homes typically go about 3.5% under asking; on the market 224 days; already reduced (30 Sep 2026); needs work. Pulls it up: 20% cheaper than similar homes.
+
+It is built from three parts:
+
+1. **What homes typically go for against asking.** 3.5% under to begin with (`typical_discount`). Once ten tracked houses have a sale price from Land Registry, the tracker's own figure replaces it.
+2. **Value.** A house that is cheap for its size moves the offer up by as much as 4 points, because someone else will pay asking; a dear one moves it down by as much.
+3. **Leverage.** A long time on the market, reductions, no chain and similar move it down; a brand-new listing, "offers over" or a fixed price move it up.
+
+The result is held between 12% under and 5% over asking. If it lands just above the £450,000 LISA cap it is set at the cap, since a few thousand pounds is never worth losing the LISA. It is a rule of thumb, not a valuation: check it against the sold prices on the street before you use it.
 
 A flood in the last five years loses 5 points, cash buyers only loses 30.
 
 Anything Rightmove marks as leasehold or share of freehold is dropped. A few listings do not state the tenure at all: those stay in, flagged "Tenure not stated: check it is freehold", and are dropped later if the tenure turns up as something else.
 
 **Renting**: area 50%, rent against other homes with the same number of bedrooms 40%, parking and pets 10%.
+
+### Sold prices
+
+Actual sale prices come from HM Land Registry's open Price Paid Data (Chester, CH1 to CH4, last two years, refreshed weekly). They are used two ways:
+
+- **Reference points on each listing to buy**: what has sold on the same street, and how the asking price compares with the median sold price for the same house type in the same area. Land Registry records no floor area, so these are for your judgement and do not move the score.
+- **What tracked houses went for**: when a listing leaves Rightmove it is marked `removed` (with `sold_stc` where Rightmove says so). Once the sale reaches Land Registry, usually three to six months later, the price is matched back and shown in the email and in `buy.csv` as `sold_price`. Rightmove hides house numbers, so the match is on postcode, house type, date and a price near asking; `sold_match` says how sure it is.
+
+Over time the gap between asking and sold on tracked houses shows how much really comes off in Chester, which is a better guide than the rule of thumb behind "low offer to try".
+
+`python -m house_hunt sold` refreshes the sold prices straight away.
+
+### Is it a good time to buy?
+
+Nothing predicts house prices, so this does not try to. It reads whether today's conditions help a buyer, from nine indicators:
+
+| Indicator | Source | Good for buyers when |
+|---|---|---|
+| 2-year fixed mortgage rate (90% loan) | Bank of England average quoted rate | down 0.15 points or more in three months |
+| Monthly repayment, 5-year fix, Bank Rate | Bank of England | shown for context |
+| Local house prices, year on year | UK House Price Index, Cheshire West and Chester | up 1% or less (bad when up 5% or more) |
+| Listings that have cut their price | this tracker | 35% or more (bad at 20% or fewer) |
+| Typical time on the market | this tracker | 60 days or more (bad at 30 or fewer) |
+| Houses for sale against four weeks ago | this tracker, after four weeks | up 5% or more |
+| Sold price against asking | tracked houses matched to Land Registry, after five sales | 4% or more under asking |
+
+Two or more net signs in a buyer's favour reads "lean in a buyer's favour", two or more against reads "lean against buyers", otherwise "mixed". The thresholds are rules of thumb. The read is at the top of the weekly email and in `data/market.csv`; the rate and price history is in `data/market_series.csv`. The loan size and term for the repayment are under `market.mortgage` in `config.yaml`.
+
+`python -m house_hunt market` refreshes the rates and price index straight away.
 
 ### The LISA cap
 

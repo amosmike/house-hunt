@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from house_hunt import db, pipeline, rightmove, scoring
+from house_hunt import db, market, pipeline, rightmove, scoring, sold
 
 TODAY = date(2026, 12, 29)
 AREAS = {
@@ -105,7 +105,11 @@ def test_buy_score_adds_up():
     # area 0.9, value 0.5 (level with the Hoole median), negotiability 0.3 (28 days, no signals), LISA 1
     assert out["score"] == pytest.approx(100 * (0.3 * 0.9 + 0.3 * 0.5 + 0.25 * 0.3 + 0.15 * 1.0), abs=0.1)
     assert out["price_per_sqm"] == 4000 and out["lisa_gap"] == 0
-    assert out["target_price"] == 385000  # 1% + 9% x 0.3 = 3.7% off
+    # Level with similar homes and neutral leverage: just the typical 3.5% under asking.
+    assert out["offer_price"] == 386000 and out["offer_vs_asking"] == -0.035
+    assert out["offer_why"] == ("Offer £386,000, 3.5% under asking. "
+                                "Pulls it down: homes typically go about 3.5% under asking.")
+    assert json.loads(out["signals"])[0] == out["offer_why"]
 
 
 def test_stale_reduced_no_chain_listing_is_more_negotiable():
@@ -115,14 +119,21 @@ def test_stale_reduced_no_chain_listing_is_more_negotiable():
         BENCH, BUY_CFG, TODAY, [("2026-06-01", 400000), ("2026-09-01", 390000), ("2026-11-01", 380000)])
     assert fresh["score_negotiability"] == pytest.approx(0.1)
     assert stale["score_negotiability"] == pytest.approx(0.3 + 0.3 + 0.25 + 0.1)
-    assert "Reduced 5.0% since first seen (was £400,000)" in json.loads(stale["signals"])
+    assert "already reduced 5.0% (was £400,000)" in stale["offer_why"] and "no chain" in stale["offer_why"]
+    assert stale["offer_price"] == 342000   # -3.5% typical, +1.25% cheap for its size, -7.8% leverage
+    assert fresh["offer_price"] == 396000   # -3.5% typical, +2.4% because the seller holds the cards
+    assert "Pulls it up: listed only 9 days ago; priced as 'Offers Over'." in fresh["offer_why"]
 
 
 def test_lisa_cap():
     over = scoring.score_buy(buy_row(price=475000, size_sqm=None, bedrooms=None), BENCH, BUY_CFG, TODAY, [])
     assert over["lisa_gap"] == 25000
     assert over["score_lisa"] == pytest.approx(0.8 * (1 - (25000 / 475000) / 0.10), abs=0.001)
-    assert any("LISA cap: a stretch" in s for s in json.loads(over["signals"]))
+    # 3.5% off would be £458,000: close enough that the offer is held at the cap instead.
+    assert over["offer_price"] == 450000 and "held at the £450,000 LISA cap" in over["offer_why"]
+    assert "Asking is £25,000 over the £450,000 LISA cap; the offer is at or under it" in json.loads(over["signals"])
+    far = scoring.score_buy(buy_row(price=499000, size_sqm=None, bedrooms=None), BENCH, BUY_CFG, TODAY, [])
+    assert far["offer_price"] == 482000 and any("LISA cap: a stretch" in s for s in json.loads(far["signals"]))
     assert scoring.score_buy(buy_row(price=500000), BENCH, BUY_CFG, TODAY, [])["score_lisa"] == 0
 
 
@@ -220,3 +231,152 @@ def test_freehold_only_drops_known_leasehold_but_keeps_unstated(tmp_path):
     cfg["buy"]["freehold_only"] = False
     pipeline.rescore(conn, cfg, TODAY, {})
     assert conn.execute("SELECT COUNT(*) FROM listings WHERE excluded IS NOT NULL").fetchone()[0] == 0
+
+
+# ---------------------------------------------------------------- sold prices
+
+
+@pytest.mark.parametrize("subtype,expected", [
+    ("Semi-Detached", "S"), ("Detached", "D"), ("End of Terrace", "T"), ("Town House", "T"),
+    ("Link Detached House", "D"), ("House", None), (None, None),
+])
+def test_type_code(subtype, expected):
+    assert sold.type_code(subtype) == expected
+
+
+def test_outcode():
+    assert sold.outcode("CH3 5SJ") == "CH3"
+    assert sold.outcode(None, "Richards Croft, Great Boughton, CH3") == "CH3"
+    assert sold.outcode(None, "Louise Street, Chester, CH1 4HP") == "CH1"
+    assert sold.outcode(None, "Durham Road, Chester") is None
+
+
+def _sale(i, price, street="HOOLE LANE", postcode="CH2 3AA", kind="S", tenure="F", area="Hoole", on="2025-06-01"):
+    return {"id": f"s{i}", "price": price, "sold_on": on, "postcode": postcode, "property_type": kind,
+            "tenure": tenure, "street": street, "area": area}
+
+
+def test_sold_context_uses_street_and_area_sales():
+    sales = [_sale(i, 300000 + i * 10000) for i in range(5)] + [
+        _sale(9, 150000, tenure="L"), _sale(10, 900000, kind="F"), _sale(11, 250000, street="OTHER ROAD", kind="T")]
+    comps = sold.build_comparables(sales, freehold_only=True)
+    row = {"address": "Hoole Lane, Hoole, Chester", "postcode": "CH2 3AB", "property_type": "Semi-Detached",
+           "area": "Hoole", "price": 352000}
+    columns, signals = sold.sold_context(row, comps)
+    assert columns == {"street_sales": 5, "street_median": 320000, "area_sold_median": 320000, "area_sold_n": 5}
+    assert signals == ["5 sold on this street since 2025: £300,000 to £340,000",
+                       "Asking is 10% above the median sold semi-detached in Hoole (£320,000, 5 sales since 2025)"]
+    # A terrace here has too few area sales to compare, and nothing on its street.
+    assert sold.sold_context({**row, "address": "New Street, Hoole", "property_type": "Terraced"}, comps)[1] == []
+
+
+def test_match_sales_finds_what_a_removed_listing_sold_for(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    for i, tenure in ((1, "FREEHOLD"), (2, "FREEHOLD")):
+        db.upsert_from_search(conn, _item(id=i, price=300000, property_type="Semi-Detached"), "2026-01-10")
+    conn.execute("UPDATE listings SET postcode = 'CH2 3AA', listed_on = '2026-01-05'")
+    conn.execute("UPDATE listings SET status = 'removed' WHERE id = 1")
+    conn.executemany(
+        "INSERT INTO sold_prices (id, price, sold_on, postcode, property_type, tenure) VALUES (?, ?, ?, ?, ?, 'F')",
+        [("before", 295000, "2025-12-01", "CH2 3AA", "S"),     # sold before it was listed
+         ("wrong-type", 298000, "2026-04-01", "CH2 3AA", "T"),
+         ("too-cheap", 200000, "2026-04-01", "CH2 3AA", "S"),
+         ("elsewhere", 290000, "2026-04-01", "CH2 9ZZ", "S"),
+         ("the-one", 288000, "2026-04-20", "CH2 3AA", "S")])
+    assert sold.match_sales(conn, date(2026, 6, 1)) == 1
+    row = conn.execute("SELECT sold_id, sold_price, sold_on, sold_match, sold_matched_on FROM listings WHERE id = 1").fetchone()
+    assert row[:] == ("the-one", 288000, "2026-04-20", "only sale in the postcode", "2026-06-01")
+    assert conn.execute("SELECT sold_price FROM listings WHERE id = 2").fetchone()[0] is None  # still on the market
+    assert sold.match_sales(conn, date(2026, 6, 2)) == 0  # already matched
+
+
+def test_connect_upgrades_an_older_database(tmp_path):
+    path = tmp_path / "old.db"
+    conn = db.connect(path)
+    conn.execute("ALTER TABLE listings DROP COLUMN sold_price")
+    conn.commit(); conn.close()
+    assert "sold_price" in {r["name"] for r in db.connect(path).execute("PRAGMA table_info(listings)")}
+
+
+# ---------------------------------------------------------------- the offer
+
+
+@pytest.mark.parametrize("price,ratio,leverage,expected,why", [
+    (300000, 1.0, 0.3, 290000, "typical discount only"),
+    (300000, 0.8, 0.1, 309000, "cheap and fresh: over asking"),      # -3.5 +4.0 +2.4 = +2.9%
+    (300000, 1.3, 1.0, 264000, "dear and stale: floor of 12% under"),
+    (300000, 0.5, 0.0, 312000, "very cheap with no leverage: 4.1% over"),  # -3.5 +4.0 +3.6
+    (448000, 0.8, 0.1, 450000, "over-asking offer held at the LISA cap"),
+])
+def test_recommend_offer(price, ratio, leverage, expected, why):
+    offer, pct, _, _ = scoring.recommend_offer(price, ratio, 1.0, leverage, BUY_CFG)
+    assert offer == expected, why
+    assert pct == pytest.approx(expected / price - 1)
+
+
+def test_offer_line_wording():
+    assert scoring.offer_line(300000, 0.001, ["a"], []) == "Offer the asking price, £300,000. Pulls it down: a."
+    assert scoring.offer_line(306000, 0.02, ["a"], ["b", "c"]) == (
+        "Offer £306,000, 2.0% over asking. Pulls it down: a. Pulls it up: b; c.")
+
+
+def test_typical_discount_comes_from_our_own_sales_once_there_are_enough(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    cfg = {"buy": {**BUY_CFG, "typical_discount": 0.035}}
+    for i in range(10):
+        db.upsert_from_search(conn, _item(id=i, price=300000), "2026-01-01")
+    conn.execute("UPDATE listings SET sold_price = 294000 WHERE id < 9")   # nine sales: not enough yet
+    assert pipeline.buy_config(conn, cfg)["typical_discount"] == 0.035
+    conn.execute("UPDATE listings SET sold_price = 294000")
+    calibrated = pipeline.buy_config(conn, cfg)
+    assert calibrated["typical_discount"] == pytest.approx(0.02)
+    assert calibrated["typical_source"] == "the 10 tracked houses that sold went 2.0% under asking"
+
+
+def test_connect_drops_the_columns_the_offer_replaced(tmp_path):
+    path = tmp_path / "old.db"
+    conn = db.connect(path)
+    conn.execute("ALTER TABLE listings ADD COLUMN target_price INTEGER")
+    conn.commit(); conn.close()
+    columns = {r["name"] for r in db.connect(path).execute("PRAGMA table_info(listings)")}
+    assert "target_price" not in columns and "offer_price" in columns
+
+
+# ---------------------------------------------------------------- market conditions
+
+
+def test_monthly_payment():
+    assert market.monthly_payment(300000, 90, 5.55, 30) == pytest.approx(1541.5, abs=1)
+    assert market.monthly_payment(300000, 90, 0, 30) == pytest.approx(750)
+
+
+def test_band_reads_either_direction():
+    assert [market._band(v, 0.35, 0.20) for v in (0.4, 0.3, 0.1)] == [1, 0, -1]      # higher favours buyers
+    assert [market._band(v, -0.15, 0.15) for v in (-0.3, 0.0, 0.39)] == [1, 0, -1]   # lower favours buyers
+
+
+def test_assess_reads_rates_prices_and_the_tracked_market(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    conn.executemany("INSERT INTO market_series VALUES (?, ?, ?)", [
+        ("fix_2yr", "2026-08", 5.16), ("fix_2yr", "2026-09", 5.37), ("fix_2yr", "2026-10", 5.60),
+        ("fix_2yr", "2026-11", 5.55), ("fix_5yr", "2026-11", 5.34),
+        ("bank_rate", "2024-01-02", 3.75), ("bank_rate", "2026-11-05", 4.0),
+        ("hpi_annual_change", "2026-10", 0.4), ("hpi_average_price", "2026-10", 271340)])
+    for i, (listed, reduced) in enumerate([("2026-06-01", "2026-10-01"), ("2026-09-01", None), ("2026-12-20", None)]):
+        db.upsert_from_search(conn, _item(id=i, listed_on=listed, rm_reduced_on=reduced), "2026-12-29")
+    market.snapshot(conn, TODAY)
+    snap = conn.execute("SELECT * FROM market_snapshots WHERE channel = 'buy'").fetchone()
+    assert (snap["on_market"], snap["reduced_share"], snap["median_days"], snap["new_7d"]) == (3, 0.333, 119, None)
+
+    result = market.assess(conn, {"market": {"mortgage": {"ltv": 90, "term_years": 30, "example_price": 300000}}}, TODAY)
+    by_key = {i["key"]: i for i in result["indicators"]}
+    assert by_key["fix_2yr"]["value"] == "5.55%" and by_key["fix_2yr"]["reading"] == market.SELLER
+    assert by_key["fix_2yr"]["note"].startswith("up 0.39 points in three months (Nov 2026")
+    assert by_key["payment"]["value"] == "£1,542" and by_key["payment"]["note"].startswith("£66 a month more")
+    assert by_key["bank_rate"]["note"] == "raised from 3.75% on 5 Nov 2026"
+    assert by_key["hpi"]["reading"] == market.BUYER          # prices flat
+    assert by_key["reduced"]["reading"] == market.NEUTRAL    # a third reduced
+    assert by_key["days"]["reading"] == market.BUYER         # 119 days
+    assert by_key["stock"]["reading"] is None and by_key["sold_gap"]["reading"] is None
+    assert (result["for_buyers"], result["for_sellers"], result["neutral"]) == (2, 1, 1)
+    assert result["verdict"] == "Conditions are mixed"

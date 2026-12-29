@@ -12,6 +12,7 @@ buy:
   exclude_auctions: true
   freehold_only: true        # drops leasehold and share of freehold; "tenure not stated" stays in, flagged
   lisa_price_cap: 450000     # a LISA can only go towards a home bought for this or less
+  typical_discount: 0.035    # what homes go for under asking; replaced by our own figure once 10 tracked houses sell
   weights:                   # must add up to 1
     area: 0.30
     value: 0.30              # price per m² against similar homes
@@ -27,6 +28,20 @@ rent:
     area: 0.50
     value: 0.40              # rent against other homes with the same bedrooms
     extras: 0.10             # parking, pets
+
+sold:                        # HM Land Registry sold prices, for reference and to see what ours went for
+  town: CHESTER
+  outcodes: [CH1, CH2, CH3, CH4]
+  years: 2
+  refresh_days: 7
+
+market:                      # is it a good time to buy?
+  hpi_region: cheshire-west-and-chester
+  refresh_days: 7
+  mortgage:
+    ltv: 90                  # loan as % of price: 75, 90 or 95 (which Bank of England rate to follow)
+    term_years: 30
+    example_price: 300000    # the house the monthly repayment is worked out on
 
 email:
   new_within_days: 7

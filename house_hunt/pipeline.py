@@ -8,7 +8,9 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from . import db, scoring
+from statistics import median
+
+from . import db, market, scoring, sold
 from .rightmove import Client, Gone, ParseError, fetch_detail, fetch_search, parse_listing
 
 CHANNELS = ("buy", "rent")
@@ -102,6 +104,22 @@ def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | 
                             "details_fetched": len(todo[:max_details]) - failed,
                             "details_left": max(0, len(todo) - len(todo[:max_details])) + failed}
         print(f"[{channel}] {summary[channel]}")
+
+    try:  # sold prices are a nice-to-have: never let Land Registry being down fail the scrape
+        loaded = sold.refresh(conn, cfg, today)
+        if loaded is not None:
+            print(f"[sold] loaded {loaded} Land Registry sales")
+        matched = sold.match_sales(conn, today)
+        if matched:
+            print(f"[sold] found the sale price for {matched} tracked houses")
+    except (OSError, RuntimeError, KeyError, ValueError) as exc:
+        print(f"[sold] skipped: {exc}")
+    try:
+        loaded = market.refresh(conn, cfg, today)
+        if loaded is not None:
+            print(f"[market] loaded {loaded} rate and price-index points")
+    except (OSError, RuntimeError, KeyError, ValueError) as exc:
+        print(f"[market] skipped: {exc}")
     return summary
 
 
@@ -119,6 +137,20 @@ def removal_reason(client: Client, listing_id: int) -> str:
     return "withdrawn" if not detail["published"] else "unknown"
 
 
+MIN_SALES_TO_CALIBRATE = 10
+
+
+def buy_config(conn: sqlite3.Connection, cfg: dict) -> dict:
+    """The buy settings, with the typical discount taken from our own sold houses once there are enough."""
+    gaps = [r[0] for r in conn.execute(
+        "SELECT sold_price * 1.0 / price - 1 FROM listings WHERE sold_price IS NOT NULL AND price > 0")]
+    if len(gaps) < MIN_SALES_TO_CALIBRATE:
+        return cfg["buy"]
+    typical = min(0.10, max(0.0, -median(gaps)))
+    return {**cfg["buy"], "typical_discount": typical,
+            "typical_source": f"the {len(gaps)} tracked houses that sold went {typical:.1%} under asking"}
+
+
 def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, dict]) -> None:
     """Re-rate every active listing against the current pool and re-rank."""
     day = today.isoformat()
@@ -126,6 +158,8 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
     history = db.price_changes(conn)
     apply_tenure_rule(conn, cfg)
     conn.execute("UPDATE listings SET rank = NULL WHERE excluded IS NOT NULL")
+    comps = sold.build_comparables(sold.load_sales(conn, cfg), bool(cfg["buy"].get("freehold_only")))
+    buy_cfg = buy_config(conn, cfg)
     for channel in CHANNELS:
         rows = [dict(r) for r in conn.execute(
             "SELECT * FROM listings WHERE channel = ? AND excluded IS NULL AND price IS NOT NULL", (channel,))]
@@ -133,11 +167,13 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
             row["area"], row["area_rating"] = scoring.assign_area(
                 row["address"], row["lat"], row["lon"], cfg["areas"])
         bench = scoring.build_benchmarks([r for r in rows if r["last_seen"] >= cutoff], channel)
-        scorer = scoring.score_buy if channel == "buy" else scoring.score_rent
-
         active = [r for r in rows if r["status"] == "active"]
         for row in active:
-            row["scores"] = scorer(row, bench, cfg[channel], today, history.get(row["id"], []))
+            past = history.get(row["id"], [])
+            if channel == "buy":
+                row["scores"] = scoring.score_buy(row, bench, buy_cfg, today, past, sold.sold_context(row, comps))
+            else:
+                row["scores"] = scoring.score_rent(row, bench, cfg["rent"], today, past)
         ranked = sorted(
             (r for r in active if (notes.get(r["id"], {}).get("status") or "").lower() != "rejected"),
             key=lambda r: -r["scores"]["score"])
@@ -155,3 +191,4 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
         conn.executemany("UPDATE listings SET area = ?, rank = NULL WHERE id = ?",
                          [(r["area"], r["id"]) for r in rows if r["status"] != "active"])
     conn.commit()
+    market.snapshot(conn, today)
