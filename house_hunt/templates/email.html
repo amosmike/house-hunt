@@ -28,7 +28,7 @@
       </div>
       <div style="font-size:11px;color:#8b897f;margin-top:6px;">
         Area {{ (r.score_area * 10)|round|int }}/10 &middot; Value {{ (r.score_value * 10)|round|int }}/10
-        {%- if channel == 'buy' %} &middot; Haggle {{ (r.score_negotiability * 10)|round|int }}/10 &middot; LISA {{ (r.score_lisa * 10)|round|int }}/10 &middot; Wish list {{ (r.score_preference * 10)|round|int }}/10
+        {%- if channel == 'buy' %} &middot; Haggle {{ (r.score_negotiability * 10)|round|int }}/10 &middot; LISA {{ (r.score_lisa * 10)|round|int }}/10 &middot; Sweet spot {{ (r.score_preference * 10)|round|int }}/10
         {%- else %} &middot; Extras {{ (r.score_extras * 10)|round|int }}/10{% endif %}
         {%- if r.my_note %} &middot; Your note: {{ r.my_note }}{% endif %}
       </div>
@@ -104,7 +104,7 @@
 
 <div style="font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#8b897f;line-height:1.6;margin:28px 0 16px;border-top:1px solid #e3e1da;padding-top:12px;">
 <b>How the score works.</b> Out of 100.
-Buying: area {{ (weights.buy.area * 100)|round|int }}%, price per m&sup2; against similar homes {{ (weights.buy.value * 100)|round|int }}%, how likely a low offer lands {{ (weights.buy.negotiability * 100)|round|int }}%, fit with the {{ lisa_cap|money }} LISA cap {{ (weights.buy.lisa * 100)|round|int }}%, your preferred house type and bedrooms {{ (weights.buy.preference * 100)|round|int }}%.
+Buying: area {{ (weights.buy.area * 100)|round|int }}%, price per m&sup2; against similar homes {{ (weights.buy.value * 100)|round|int }}%, how likely a low offer lands {{ (weights.buy.negotiability * 100)|round|int }}%, fit with the {{ lisa_cap|money }} LISA cap {{ (weights.buy.lisa * 100)|round|int }}%, your sweet spot of house type and bedrooms {{ (weights.buy.preference * 100)|round|int }}%.
 Renting: area {{ (weights.rent.area * 100)|round|int }}%, rent against other homes with the same bedrooms {{ (weights.rent.value * 100)|round|int }}%, parking and pets {{ (weights.rent.extras * 100)|round|int }}%.
 Sold prices are HM Land Registry's, shown for reference; they carry no floor area, so they do not move the score.
 The offer on each house is a rule of thumb, not a valuation: it starts from what homes typically go for against asking, then moves with time on the market, reductions, the listing's wording and how the price compares with similar homes.

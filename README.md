@@ -18,7 +18,7 @@ Houses only (detached, semi-detached, terraced). The budget, search location, ar
 - **`data/sold.csv`**: two years of actual sale prices in Chester from HM Land Registry.
 - **`data/properties.db`**: the SQLite database behind it, with price history and score history for each listing.
 - **`reports/`**: a copy of each email.
-- **A dashboard**: run `python -m house_hunt dashboard` and open `reports/dashboard.html`. It has the ranked lists with filters, the price-against-size chart, sold prices and the market read. See [dashboard/README.md](dashboard/README.md) for how to recreate it as a Claude artifact.
+- **A dashboard**: run `python -m house_hunt dashboard` and open `reports/dashboard.html`. It has the ranked lists with filters (including the sweet spot, starred), the price-against-size chart, sold prices and the market read. See [dashboard/README.md](dashboard/README.md) for how to recreate it as a Claude artifact.
 
 The scrape runs every day so that price drops, days on the market and listings that vanish are caught; only the email is weekly.
 
@@ -28,11 +28,11 @@ The scrape runs every day so that price drops, days on the market and listings t
 
 | Part | Weight | What it measures |
 |---|---|---|
-| Area | 25.5% | Your 0-10 rating for the area, from `.env` |
-| Value | 25.5% | Price per m² against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area listed it falls back to price against other homes with the same bedrooms, at reduced weight |
-| Leverage | 21.25% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
-| LISA | 12.75% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
-| Wish list | 15% | How close it is to the house type and bedrooms you would like: half for each, and half marks for one bedroom more or fewer. It moves a house up or down the list but never drops one |
+| Area | 19.5% | Your 0-10 rating for the area, from `.env` |
+| Value | 19.5% | Price per m² against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area listed it falls back to price against other homes with the same bedrooms, at reduced weight |
+| Leverage | 16.25% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
+| LISA | 9.75% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
+| Sweet spot | 35% | How close it is to the house type and bedrooms you would like (`PREFER_TYPE` and `PREFER_BEDROOMS` in `.env`): half for each. `PREFER_BEDROOMS` is a minimum, with half marks for one bedroom short. Enough to put good matches at the top, but a weak match still ranks below a good house of another kind, and nothing is dropped |
 
 ### The offer
 
@@ -126,9 +126,9 @@ The workflow in `.github/workflows/scrape.yml` scrapes daily, emails on Saturday
 
 It needs one repository secret (Settings → Secrets and variables → Actions): `HOUSE_HUNT_ENV`, holding the whole contents of your `.env`. Without it the run stops before scraping. Update the secret whenever you change `.env`.
 
-The weekly email is sent by a Claude scheduled task ("Chester house hunt email", Saturdays 9:41 UK time), which reads the committed data and sends a top 10 through Gmail. Without the secrets below, the workflow only saves its own version of the email to `reports/`.
+Two Claude scheduled tasks read the committed data and send the weekly emails through Gmail on Saturdays (UK time): "Chester house hunt email" at 9:41, with the sweet spot houses to buy, and "Chester rentals email" at 9:52. Without the secrets below, the workflow only saves its own version of the email to `reports/`.
 
-To have GitHub send the email instead, turn off the Claude task, or you will get both, and add three repository secrets (Settings → Secrets and variables → Actions):
+To have GitHub send the email instead, turn off the Claude tasks, or you will get both, and add three repository secrets (Settings → Secrets and variables → Actions):
 
 | Secret | Value |
 |---|---|

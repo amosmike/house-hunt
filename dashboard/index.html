@@ -64,6 +64,7 @@
   <section class="hh-section" id="buy" role="tabpanel">
     <div class="hh-tiles">
       <div class="hh-card" id="buy-tile-count"><div class="hh-num dash-skeleton" data-draw="buy-count" data-source="buy_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">on the market: freehold, garden, parking, within budget</div></div>
+      <div class="hh-card" id="buy-tile-sweet"><div class="hh-num dash-skeleton" data-draw="buy-sweet" data-source="buy_summary" data-field="sweet_spot" data-row="0">—</div><div class="hh-label">★ in the sweet spot: your preferred house type with at least the bedrooms you want</div></div>
       <div class="hh-card" id="buy-tile-lisa"><div class="hh-num dash-skeleton" data-draw="buy-lisa" data-source="buy_summary" data-field="under_cap" data-row="0">—</div><div class="hh-label">asking £450,000 or less, so a LISA can be used as listed</div></div>
       <div class="hh-card" id="buy-tile-price"><div class="hh-num dash-skeleton" data-draw="buy-median" data-source="buy_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median asking price</div></div>
       <div class="hh-card" id="buy-tile-sqm"><div class="hh-num dash-skeleton" data-draw="buy-sqm" data-source="buy_summary" data-field="median_per_sqm" data-row="0">—</div><div class="hh-label">median asking price per m², from the <span data-draw="buy-sized" data-source="buy_summary" data-field="with_size" data-row="0">—</span> listings that give a floor area</div></div>
@@ -71,13 +72,13 @@
 
     <div class="hh-card" id="buy-chart-card" data-embeddable>
       <h2 class="hh-h2">Asking price against floor area</h2>
-      <p class="hh-note">Each dot is a house to buy that lists its floor area. Lower and further right is more house for the money. The line marks the £450,000 LISA cap. Point at a dot for the detail; the area filter below applies here too.</p>
+      <p class="hh-note">Each dot is a house to buy that lists its floor area. Lower and further right is more house for the money. The line marks the £450,000 LISA cap. Darker dots are the sweet spot. Point at a dot for the detail; the filters below apply here too.</p>
       <div class="hh-chart" data-draw="buy-scatter" data-source="buy"></div>
     </div>
 
     <div class="hh-card" id="buy-table-card">
       <h2 class="hh-h2">Every house to buy, ranked</h2>
-      <p class="hh-note">Score out of 100: area 30%, price per m² against similar homes 30%, how strong your hand is 25%, fit with the LISA cap 15%. "Offer" is what the tracker suggests offering, which can be under, at or over asking; the line under each house gives the reasons, then the facts behind the score. It is a rule of thumb, not a valuation.</p>
+      <p class="hh-note">★ marks the sweet spot: your preferred house type with at least the bedrooms you want. Score out of 100: sweet spot 35%, area 19.5%, price per m² against similar homes 19.5%, how strong your hand is 16.25%, fit with the LISA cap 9.75%. "Offer" is what the tracker suggests offering, which can be under, at or over asking; the line under each house gives the reasons, then the facts behind the score. It is a rule of thumb, not a valuation.</p>
       <div class="hh-controls">
         <label>Area <select class="dash-select" data-draw="buy-area" aria-label="Area" data-source="buy"></select></label>
         <label>Sort by <select class="dash-select" id="buy-sort" aria-label="Sort by">
@@ -86,6 +87,7 @@
           <option value="price_per_sqm">Lowest price per m²</option>
           <option value="listed_on">Longest on the market</option>
         </select></label>
+        <label><input type="checkbox" id="buy-sweet-only"> ★ Sweet spot only</label>
         <label><input type="checkbox" id="buy-lisa-only"> LISA cap or under only</label>
       </div>
       <div class="hh-tablewrap">
@@ -211,7 +213,9 @@
   const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
   window.hh = {
     LISA_CAP: 450000,
-    state: { area: '', sort: 'rank', lisaOnly: false },
+    state: { area: '', sort: 'rank', lisaOnly: false, sweetOnly: false },
+    // A full match on the preferred type and bedrooms. With no preference set every house scores 0.5, so none is marked.
+    sweet: (r) => r.score_preference !== undefined && r.score_preference !== '' && +r.score_preference === 1,
     num,
     money: (v) => (num(v) === null ? '' : '£' + d3.format(',.0f')(num(v))),
     short: (v) => (num(v) === null ? '' : '£' + (num(v) >= 1e6 ? d3.format('.2f')(num(v) / 1e6) + 'M' : d3.format(',.0f')(num(v) / 1e3) + 'k')),
@@ -232,6 +236,7 @@
       const top = active.slice().sort((a, b) => num(a.rank) - num(b.rank))[0];
       return [{
         on_market: active.length,
+        sweet_spot: active.filter((r) => num(r.score_preference) === 1).length,
         under_cap: active.filter((r) => num(r.lisa_gap) === 0).length,
         median_price: med(active.map((r) => num(r.price))),
         median_per_sqm: med(active.map((r) => num(r.price_per_sqm))),
@@ -362,6 +367,7 @@
   figure('lede-top', 'buy_summary', 'top_address', String);
   figure('lede-top-price', 'buy_summary', 'top_price', money);
   figure('buy-count', 'buy_summary', 'on_market', count);
+  figure('buy-sweet', 'buy_summary', 'sweet_spot', count);
   figure('buy-lisa', 'buy_summary', 'under_cap', count);
   figure('buy-median', 'buy_summary', 'median_price', money);
   figure('buy-sqm', 'buy_summary', 'median_per_sqm', money);
@@ -388,7 +394,7 @@
 
 <script>
   // Tables.
-  const { num, money, day, active, safeUrl, state } = window.hh;
+  const { num, money, day, active, safeUrl, state, sweet } = window.hh;
   const cell = (text, cls) => { const td = document.createElement('td'); if (cls) td.className = cls; td.textContent = text; return td; };
   const addressCell = (r) => {
     const td = document.createElement('td');
@@ -429,6 +435,7 @@
     let rows = active(d.data);
     if (state.area) rows = rows.filter((r) => r.area === state.area);
     if (state.lisaOnly) rows = rows.filter((r) => num(r.lisa_gap) === 0);
+    if (state.sweetOnly) rows = rows.filter(sweet);
     const key = state.sort;
     const value = (r) => (key === 'listed_on' ? r.listed_on || '9999' : num(r[key]));
     return rows.slice().sort((a, b) => {
@@ -447,8 +454,10 @@
       const tr = document.createElement('tr');
       tr.className = 'hh-main';
       tr.dataset.key = r.id;
+      const address = addressCell(r);
+      if (sweet(r)) address.prepend('★ ');
       tr.append(
-        cell(whole(r.rank)), cell(one(r.score), 'hh-r hh-score'), addressCell(r), cell(r.area || ''),
+        cell(whole(r.rank)), cell(one(r.score), 'hh-r hh-score'), address, cell(r.area || ''),
         cell(money(r.price), 'hh-r'), cell(money(r.offer_price), 'hh-r hh-score'),
         cell(num(r.lisa_gap) ? money(r.lisa_gap) : '£0', 'hh-r'),
         cell(whole(r.bedrooms), 'hh-r'), cell(r.property_type || ''), cell(whole(r.size_sqm), 'hh-r'),
@@ -471,6 +480,9 @@
   if (sort) sort.addEventListener('change', () => { state.sort = sort.value; dash.draw('buy-rows'); });
   const lisaOnly = document.getElementById('buy-lisa-only');
   if (lisaOnly) lisaOnly.addEventListener('change', () => { state.lisaOnly = lisaOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); });
+
+  const sweetOnly = document.getElementById('buy-sweet-only');
+  if (sweetOnly) sweetOnly.addEventListener('change', () => { state.sweetOnly = sweetOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); });
 
   dash.draw('rent-rows', (tbody) => {
     const d = dash.data('rent');
@@ -566,7 +578,7 @@
     const tip = tipFor(el);
     svg.append('g').selectAll('circle').data(rows).join('circle')
       .attr('class', 'hh-dot').attr('cx', (r) => x(num(r.size_sqm))).attr('cy', (r) => y(num(r.price))).attr('r', 5)
-      .style('fill', dash.colors[0]).style('fill-opacity', 0.65).style('stroke', dash.colors[0])
+      .style('fill', dash.colors[0]).style('fill-opacity', (r) => (window.hh.sweet(r) ? 1 : 0.25)).style('stroke', dash.colors[0])
       .on('pointerenter pointermove', (event, r) => {
         const [px, py] = d3.pointer(event, el);
         tip.show(px, py, r.address, [

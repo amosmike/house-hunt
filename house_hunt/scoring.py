@@ -226,16 +226,16 @@ def offer_line(offer: int, pct: float, down: list[str], up: list[str]) -> str:
 
 
 def preference_score(row: dict, prefer: dict) -> float:
-    """0-1: half for the preferred house type, half for the bedrooms (one more or fewer gets half of that)."""
+    """0-1: half for the preferred house type, half for having at least the bedrooms (one short gets half of that)."""
     parts = []
     if prefer.get("property_type"):
         wanted, actual = prefer["property_type"].lower(), (row.get("property_type") or "").lower()
         semi = "semi" in actual and "semi" not in wanted  # a semi-detached is not a detached
         parts.append(1.0 if re.search(rf"\b{re.escape(wanted)}\b", actual) and not semi else 0.0)
     if prefer.get("bedrooms"):
-        gap = abs((row.get("bedrooms") or 0) - prefer["bedrooms"])
-        parts.append({0: 1.0, 1: 0.5}.get(gap, 0.0))
-    return sum(parts) / len(parts) if parts else 1.0
+        short = max(0, prefer["bedrooms"] - (row.get("bedrooms") or 0))
+        parts.append({0: 1.0, 1: 0.5}.get(short, 0.0))
+    return sum(parts) / len(parts) if parts else 0.5  # no preference: the same for every house
 
 
 def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tuple[str, int]],

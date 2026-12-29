@@ -466,13 +466,13 @@ def test_street_rule_beats_the_label_but_not_a_namesake_elsewhere():
 
 
 @pytest.mark.parametrize("kind,beds,expected", [
-    ("Detached", 3, 1.0), ("Link Detached House", 3, 1.0), ("Detached", 4, 0.75), ("Semi-Detached", 3, 0.5),
-    ("Terraced", 2, 0.25), ("Terraced", 6, 0.0), (None, None, 0.0),
+    ("Detached", 3, 1.0), ("Link Detached House", 3, 1.0), ("Detached", 4, 1.0), ("Detached", 2, 0.75), ("Semi-Detached", 3, 0.5),
+    ("Terraced", 2, 0.25), ("Terraced", 6, 0.5), ("Terraced", 1, 0.0), (None, None, 0.0),
 ])
 def test_preference_score(kind, beds, expected):
     prefer = {"property_type": "detached", "bedrooms": 3}
     assert scoring.preference_score({"property_type": kind, "bedrooms": beds}, prefer) == expected
-    assert scoring.preference_score({"property_type": kind, "bedrooms": beds}, {}) == 1.0
+    assert scoring.preference_score({"property_type": kind, "bedrooms": beds}, {}) == 0.5
 
 
 def test_preference_moves_the_score_without_ruling_out():
@@ -482,3 +482,13 @@ def test_preference_moves_the_score_without_ruling_out():
     miss = scoring.score_buy(buy_row(property_type="Terraced"), BENCH, cfg, TODAY, [])
     assert match["score"] - miss["score"] == pytest.approx(7.5, abs=0.11) and miss["score"] > 50
     assert match["offer_price"] == miss["offer_price"]
+
+
+def test_sweet_spot_leads_but_a_weak_match_does_not():
+    root = settings.Path(__file__).parent.parent
+    cfg = {**settings.yaml.safe_load((root / "config.yaml").read_text())["buy"],
+           "prefer": {"property_type": "detached", "bedrooms": 3}}
+    score = lambda **over: scoring.score_buy(buy_row(**over), BENCH, cfg, TODAY, [])["score"]
+    good_semi = score(property_type="Semi-Detached", price=340000)
+    assert score(property_type="Detached") > good_semi             # a level match beats a cheaper semi
+    assert score(property_type="Detached", price=495000, area_rating=3) < good_semi

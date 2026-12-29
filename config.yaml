@@ -9,11 +9,11 @@ buy:
   lisa_price_cap: 450000     # a LISA can only go towards a home bought for this or less
   typical_discount: 0.035    # what homes go for under asking; replaced by our own figure once 10 tracked houses sell
   weights:                   # must add up to 1
-    area: 0.255
-    value: 0.255             # price per m² against similar homes
-    negotiability: 0.2125    # how likely a low offer lands
-    lisa: 0.1275             # under the LISA cap, or close enough to haggle under it
-    preference: 0.15         # the house type and bedrooms you would like (set in .env); never rules a house out
+    area: 0.195
+    value: 0.195             # price per m² against similar homes
+    negotiability: 0.1625    # how likely a low offer lands
+    lisa: 0.0975             # under the LISA cap, or close enough to haggle under it
+    preference: 0.35         # the sweet spot: the house type and bedrooms you would like (set in .env); never rules a house out
 
 rent:
   property_types: [detached, semi-detached, terraced]
