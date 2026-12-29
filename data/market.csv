@@ -1,0 +1,11 @@
+key,label,value,reading_text,note
+verdict,Overall,Conditions are mixed,"2 good for buyers, 1 bad, 1 neutral",
+fix_2yr,"2-year fixed mortgage, 90% loan",5.55%,Bad for buyers,"up 0.39 points in three months (Nov 2026, Bank of England average quoted rate)"
+payment,Monthly repayment at that rate,"£1,542",For context,"£66 a month more than three months earlier, on a £300,000 house over 30 years"
+fix_5yr,"5-year fixed mortgage, 90% loan",5.34%,For context,Nov 2026
+bank_rate,Bank Rate,4.00%,For context,raised from 3.75% on 5 Nov 2026
+hpi,"Local house prices, year on year",+3.6%,Neutral,"Cheshire West and Chester, Oct 2026; average £271,340"
+reduced,Listings that have cut their price,38%,Good for buyers,of the 209 tracked houses to buy
+days,Typical time on the market,81 days,Good for buyers,median across the tracked houses to buy
+stock,Houses for sale against four weeks ago,Not yet,For context,needs four weeks of tracking
+sold_gap,Sold price against asking,Not yet,For context,needs five tracked houses to sell and reach Land Registry
