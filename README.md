@@ -4,11 +4,11 @@ Tracks houses in Chester on Rightmove, to buy and to rent, gives each one a scor
 
 | | Buy | Rent |
 |---|---|---|
-| Max price | £500,000 | £1,300 a month |
+| Max price | set in `.env` | set in `.env` |
 | Must have | garden and parking, freehold | garden |
 | Left out | leasehold, retirement, shared ownership, auctions | house shares, student lets, retirement, short lets |
 
-Houses only (detached, semi-detached, terraced). All of this is in [config.yaml](config.yaml).
+Houses only (detached, semi-detached, terraced). The budget, search location, area ratings and preferences are private and live in `.env`; the rest is in [config.yaml](config.yaml).
 
 ## What you get
 
@@ -28,10 +28,11 @@ The scrape runs every day so that price drops, days on the market and listings t
 
 | Part | Weight | What it measures |
 |---|---|---|
-| Area | 30% | Your 0-10 rating for the area, from `config.yaml` |
-| Value | 30% | Price per m² against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area listed it falls back to price against other homes with the same bedrooms, at reduced weight |
-| Leverage | 25% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
-| LISA | 15% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
+| Area | 25.5% | Your 0-10 rating for the area, from `.env` |
+| Value | 25.5% | Price per m² against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area listed it falls back to price against other homes with the same bedrooms, at reduced weight |
+| Leverage | 21.25% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
+| LISA | 12.75% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
+| Wish list | 15% | How close it is to the house type and bedrooms you would like: half for each, and half marks for one bedroom more or fewer. It moves a house up or down the list but never drops one |
 
 ### The offer
 
@@ -88,7 +89,8 @@ A Lifetime ISA can only go towards a first home bought for £450,000 or less, an
 
 ## Making it yours
 
-- **Area ratings** are a first guess. Edit the `areas` list in `config.yaml`: change a rating, move a centre, add an area. A listing goes to the area named in its address, otherwise to the nearest centre within `radius_km`, otherwise to "Other" (rated 5).
+- **Private settings** are in `.env`, which git ignores. Copy `.env.example` to `.env` and fill it in: budget, search location, preferred house type and bedrooms, area ratings.
+- **Area ratings** are a first guess. Change a rating under `AREA_RATINGS` in `.env`; move a centre or add an area in `config.yaml`. A listing on one of an area's `streets` goes there (for streets agents label inconsistently), otherwise it goes to the area named in its address, otherwise to the nearest centre within `radius_km`, otherwise to "Other" (rated 5).
 - **Weights** are under `buy.weights` and `rent.weights`. Each set must add up to 1.
 - **Your verdicts** go in `notes.csv`, one line per listing. The id is the number at the end of the Rightmove link.
 
@@ -100,7 +102,7 @@ A Lifetime ISA can only go towards a first home bought for £450,000 or less, an
 
   `rejected` hides it from the emails and the ranking. `shortlist` and `viewed` star it and tell you when it goes.
 
-After changing the config or notes, `python -m house_hunt rescore` re-rates everything without fetching.
+After changing `.env`, the config or notes, `python -m house_hunt rescore` re-rates everything without fetching.
 
 ## Running it
 
@@ -109,7 +111,7 @@ uv venv && uv pip install -r requirements.txt pytest
 
 .venv/bin/python -u -m house_hunt scrape      # fetch, score, rank, write the CSVs
 .venv/bin/python -m house_hunt email --dry-run   # write the email to reports/ without sending
-.venv/bin/python -m house_hunt rescore        # re-score after editing config.yaml or notes.csv
+.venv/bin/python -m house_hunt rescore        # re-score after editing .env, config.yaml or notes.csv
 .venv/bin/python -m house_hunt dashboard      # build reports/dashboard.html
 .venv/bin/python -m house_hunt sold           # refresh Land Registry sold prices now
 .venv/bin/python -m house_hunt market         # refresh mortgage rates and the price index now
@@ -120,7 +122,13 @@ The first scrape reads every property page (about 240), which takes around ten m
 
 ## Setting up the schedule on GitHub
 
-The workflow in `.github/workflows/scrape.yml` scrapes daily, emails on Saturdays and commits the data back. It needs three repository secrets (Settings → Secrets and variables → Actions):
+The workflow in `.github/workflows/scrape.yml` scrapes daily, emails on Saturdays and commits the data back.
+
+It needs one repository secret (Settings → Secrets and variables → Actions): `HOUSE_HUNT_ENV`, holding the whole contents of your `.env`. Without it the run stops before scraping. Update the secret whenever you change `.env`.
+
+The weekly email is sent by a Claude scheduled task ("Chester house hunt email", Saturdays 9:41 UK time), which reads the committed data and sends a top 10 through Gmail. Without the secrets below, the workflow only saves its own version of the email to `reports/`.
+
+To have GitHub send the email instead, turn off the Claude task, or you will get both, and add three repository secrets (Settings → Secrets and variables → Actions):
 
 | Secret | Value |
 |---|---|
@@ -142,7 +150,7 @@ To send a test email: Actions → scrape → Run workflow → tick "Send the ema
 
 ## Still to do
 
-- Add the three email secrets above, then send a test email from the Actions tab. A preview built from the first scrape is in `reports/2026-12-29.html`; it has not been sent.
+- Optional: add the three email secrets above if GitHub should send the email instead of Claude. A preview built from the first scrape is in `reports/2026-12-29.html`; it has not been sent.
 - Confirm the daily workflow runs on GitHub. Rightmove may block GitHub's servers; the first scrape (29 Dec 2026) was run from a laptop.
 - Not yet tried for real: sending an email, and the price-drop and removed-listing paths (these are unit-tested only).
-- The area ratings in `config.yaml` are a first guess and need your own numbers.
+- The area ratings in `.env` are a first guess and need your own numbers.

@@ -16,11 +16,12 @@ CSV_COLUMNS = [
     "id", "rank", "score", "status", "my_status", "address", "area", "postcode", "price", "price_qualifier",
     "bedrooms", "bathrooms", "property_type", "size_sqm", "price_per_sqm", "value_vs_benchmark",
     "offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_area", "score_value", "score_negotiability",
-    "score_lisa", "score_extras", "tenure", "council_tax_band", "listed_on", "first_seen", "last_seen",
+    "score_lisa", "score_preference", "score_extras", "tenure", "council_tax_band", "listed_on", "first_seen", "last_seen",
     "removed_on", "removed_reason", "first_price", "street_sales", "street_median", "area_sold_median",
     "sold_price", "sold_on", "sold_match", "signals", "my_note", "agent", "url",
 ]
-RENT_SKIP = {"offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_negotiability", "score_lisa", "tenure",
+RENT_SKIP = {"offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_negotiability", "score_lisa", "score_preference",
+             "tenure",
              "street_sales", "street_median", "area_sold_median", "sold_price", "sold_on", "sold_match"}
 BUY_SKIP = {"score_extras"}
 

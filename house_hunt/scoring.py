@@ -54,6 +54,11 @@ def _km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 def assign_area(address: str | None, lat: float | None, lon: float | None, areas_cfg: dict) -> tuple[str, float]:
     """(area name, rating 0-10). Uses the locality the agent wrote, else the nearest area centre."""
     areas = areas_cfg.get("list", [])
+    street = (address or "").split(",")[0].lower()
+    for area in areas:  # a street agents label inconsistently; the distance check skips a namesake elsewhere
+        if any(re.search(rf"\b{re.escape(s.lower())}\b", street) for s in area.get("streets", [])) and (
+                lat is None or lon is None or _km(lat, lon, area["lat"], area["lon"]) <= 2 * area.get("radius_km", 1.0)):
+            return area["name"], float(area["rating"])
     # Skip the street (first part) so "Hoole Road, Newton" is Newton, not Hoole.
     localities = [p.strip().lower() for p in (address or "").split(",")[1:]]
     for area in sorted(areas, key=lambda a: -len(a["name"])):
@@ -220,6 +225,19 @@ def offer_line(offer: int, pct: float, down: list[str], up: list[str]) -> str:
     return " ".join(parts)
 
 
+def preference_score(row: dict, prefer: dict) -> float:
+    """0-1: half for the preferred house type, half for the bedrooms (one more or fewer gets half of that)."""
+    parts = []
+    if prefer.get("property_type"):
+        wanted, actual = prefer["property_type"].lower(), (row.get("property_type") or "").lower()
+        semi = "semi" in actual and "semi" not in wanted  # a semi-detached is not a detached
+        parts.append(1.0 if re.search(rf"\b{re.escape(wanted)}\b", actual) and not semi else 0.0)
+    if prefer.get("bedrooms"):
+        gap = abs((row.get("bedrooms") or 0) - prefer["bedrooms"])
+        parts.append({0: 1.0, 1: 0.5}.get(gap, 0.0))
+    return sum(parts) / len(parts) if parts else 1.0
+
+
 def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tuple[str, int]],
               sold: tuple[dict, list[str]] | None = None) -> dict:
     weights = cfg["weights"]
@@ -276,9 +294,11 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
         else:
             facts.append(f"£{gap:,} ({needed:.1%}) over the £{cap:,} LISA cap: a stretch")
     why = offer_line(offer, offer_pct, down, up)
+    preference = preference_score(row, cfg.get("prefer") or {})
 
     total = 100 * (weights["area"] * row["area_rating"] / 10 + weights["value"] * value
-                   + weights["negotiability"] * leverage + weights["lisa"] * lisa)
+                   + weights["negotiability"] * leverage + weights["lisa"] * lisa
+                   + weights.get("preference", 0) * preference)
     if not row.get("tenure"):
         facts.append("Tenure not stated: check it is freehold")
     elif row["tenure"].upper() != "FREEHOLD":
@@ -298,6 +318,7 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
         "score_value": round(value, 3),
         "score_negotiability": round(leverage, 3),
         "score_lisa": round(lisa, 3),
+        "score_preference": round(preference, 3),
         "price_per_sqm": round(ppsqm) if ppsqm else None,
         "benchmark": round(benchmark) if benchmark else None,
         "value_vs_benchmark": round(ratio - 1, 3) if ratio else None,

@@ -2,12 +2,12 @@
   "buy": {
     "title": "Houses to buy on Rightmove",
     "file": "data/buy.csv",
-    "description": "Freehold houses in Chester up to £500,000 with a garden and parking, scraped from Rightmove and scored by the house-hunt tracker, with a suggested offer for each."
+    "description": "Freehold houses in Chester within budget, with a garden and parking, scraped from Rightmove and scored by the house-hunt tracker, with a suggested offer for each."
   },
   "rent": {
     "title": "Houses to rent on Rightmove",
     "file": "data/rent.csv",
-    "description": "Houses in Chester up to £1,300 a month with a garden, scraped from Rightmove and scored by the house-hunt tracker."
+    "description": "Houses in Chester within budget, with a garden, scraped from Rightmove and scored by the house-hunt tracker."
   },
   "sold": {
     "title": "Sold prices from HM Land Registry",

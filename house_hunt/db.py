@@ -130,6 +130,7 @@ CREATE TABLE IF NOT EXISTS runs (
 
 # Columns added after the first release: connect() adds any that an older database lacks.
 ADDED_COLUMNS = {
+    "score_preference": "REAL",
     "street_sales": "INTEGER",       # sales on the same street in the sold-price window
     "street_median": "INTEGER",
     "area_sold_median": "INTEGER",   # median sold price, same area and house type
@@ -154,7 +155,7 @@ DETAIL_FIELDS = [
     "station", "station_miles", "furnish_type", "deposit",
 ]
 SCORE_FIELDS = [
-    "area", "score", "score_area", "score_value", "score_negotiability", "score_lisa",
+    "area", "score", "score_area", "score_value", "score_negotiability", "score_lisa", "score_preference",
     "score_extras", "price_per_sqm", "benchmark", "value_vs_benchmark", "offer_price",
     "offer_vs_asking", "offer_why", "lisa_gap", "signals", "rank",
     "street_sales", "street_median", "area_sold_median", "area_sold_n",

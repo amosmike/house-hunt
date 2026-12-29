@@ -4,9 +4,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-import yaml
-
-from . import dashboard, db, market, pipeline, report, sold
+from . import dashboard, db, market, pipeline, report, settings, sold
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -14,12 +12,13 @@ ROOT = Path(__file__).resolve().parent.parent
 def main() -> None:
     parser = argparse.ArgumentParser(prog="house_hunt", description="Track and rate Chester houses on Rightmove.")
     parser.add_argument("--config", default=ROOT / "config.yaml", type=Path)
+    parser.add_argument("--env", default=ROOT / ".env", type=Path)
     parser.add_argument("--db", default=ROOT / "data" / "properties.db", type=Path)
     sub = parser.add_subparsers(dest="command", required=True)
     p_scrape = sub.add_parser("scrape", help="fetch listings, then score, rank and export them")
     p_scrape.add_argument("--max-details", type=int, default=None,
                           help="cap on property pages fetched per channel (the rest wait for the next run)")
-    sub.add_parser("rescore", help="re-score and re-export without fetching (after editing config.yaml)")
+    sub.add_parser("rescore", help="re-score and re-export without fetching (after editing .env, config.yaml or notes.csv)")
     sub.add_parser("sold", help="refresh Land Registry sold prices now, then re-score")
     sub.add_parser("market", help="refresh mortgage rates and the house price index now, then re-score")
     sub.add_parser("dashboard", help="build reports/dashboard.html, a self-contained page of the latest data")
@@ -27,7 +26,10 @@ def main() -> None:
     p_email.add_argument("--dry-run", action="store_true", help="write the HTML to reports/ but do not send")
     args = parser.parse_args()
 
-    cfg = yaml.safe_load(args.config.read_text())
+    try:
+        cfg = settings.load(args.config, args.env)
+    except settings.SettingsError as error:
+        raise SystemExit(str(error)) from None
     for channel in pipeline.CHANNELS:
         total = sum(cfg[channel]["weights"].values())
         if abs(total - 1) > 0.001:

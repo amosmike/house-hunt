@@ -33,6 +33,16 @@ jobs:
 
       - run: python -m pytest -q
 
+      - name: Write the private settings
+        env:
+          HOUSE_HUNT_ENV: ${{ secrets.HOUSE_HUNT_ENV }}
+        run: |
+          if [ -z "$HOUSE_HUNT_ENV" ]; then
+            echo "::error::Add a repository secret called HOUSE_HUNT_ENV holding the contents of your .env file"
+            exit 1
+          fi
+          printf '%s\n' "$HOUSE_HUNT_ENV" > .env
+
       - name: Scrape, score and export
         run: python -u -m house_hunt scrape
 
@@ -61,7 +71,12 @@ jobs:
         run: |
           [ -n "$SMTP_HOST" ] || unset SMTP_HOST
           [ -n "$SMTP_PORT" ] || unset SMTP_PORT
-          python -m house_hunt email
+          if [ -n "$SMTP_USER" ]; then
+            python -m house_hunt email
+          else
+            echo "No mail login set: a Claude scheduled task sends the weekly email. Saving the report only."
+            python -m house_hunt email --dry-run
+          fi
 
       - name: Save the data back to the repo
         if: always()

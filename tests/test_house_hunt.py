@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from house_hunt import dashboard, db, market, pipeline, rightmove, scoring, sold
+from house_hunt import dashboard, db, market, pipeline, rightmove, scoring, settings, sold
 
 TODAY = date(2026, 12, 29)
 AREAS = {
@@ -68,9 +68,9 @@ def test_parse_listing_rent_is_monthly_and_address_is_tidied():
 
 
 def test_search_params():
-    cfg = {"max_price": 500000, "property_types": ["detached", "terraced"], "must_have": ["garden", "parking"],
+    cfg = {"max_price": 250000, "property_types": ["detached", "terraced"], "must_have": ["garden", "parking"],
            "dont_show": []}
-    params = rightmove.search_params("buy", {"identifier": "REGION^313"}, cfg, 24)
+    params = rightmove.search_params("buy", {"identifier": "REGION^1"}, cfg, 24)
     assert params["mustHave"] == "garden,parking" and params["includeSSTC"] == "false" and params["index"] == 24
     assert "dontShow" not in params
     assert "includeLetAgreed" in rightmove.search_params("rent", {"identifier": "X"}, cfg, 0)
@@ -204,7 +204,7 @@ def test_rescore_ranks_and_skips_rejected(tmp_path):
 
 
 def test_keep_filters():
-    cfg = {"max_price": 1300, "exclude_auctions": True}
+    cfg = {"max_price": 1250, "exclude_auctions": True}
     assert pipeline.keep(_item(price=1200), cfg)
     assert not pipeline.keep(_item(price=1200, students=True), cfg)
     assert not pipeline.keep(_item(price=1200, property_type="House Share"), cfg)
@@ -395,3 +395,90 @@ def test_dashboard_builds_one_self_contained_file(tmp_path):
     assert "A <\\/script> Street" in html                    # data cannot close its own script tag
     assert "<script>(function () {" in html                   # each page script gets its own scope
     assert html.count("<script") == html.count("</script>")
+
+
+# ---------------------------------------------------------------- private settings, streets and preferences
+
+
+ENV = """# a comment
+SEARCH_LOCATION="REGION^1"
+SEARCH_RADIUS_MILES=0
+BUY_MAX_PRICE=250000
+RENT_MAX_PRICE=900
+MORTGAGE_EXAMPLE_PRICE=200000
+AREA_DEFAULT_RATING=5
+AREA_RATINGS="Hoole:8, Curzon Park:6.5"
+"""
+
+
+@pytest.fixture
+def clean_env(monkeypatch):
+    names = [*settings.PRIVATE, "AREA_RATINGS"]
+    for name in names:
+        monkeypatch.setenv(name, "")  # so monkeypatch also undoes what load() sets
+
+
+def _load(tmp_path, text):
+    (tmp_path / ".env").write_text(text)
+    return settings.load(settings.Path(__file__).parent.parent / "config.yaml", tmp_path / ".env")
+
+
+def test_private_settings_come_from_env(tmp_path, clean_env):
+    cfg = _load(tmp_path, ENV + "PREFER_TYPE=detached\nPREFER_BEDROOMS=3\n")
+    ratings = {a["name"]: a["rating"] for a in cfg["areas"]["list"]}
+    assert cfg["buy"]["max_price"] == 250000 and cfg["rent"]["max_price"] == 900
+    assert cfg["location"] == {"identifier": "REGION^1", "radius_miles": 0}
+    assert cfg["buy"]["prefer"] == {"property_type": "detached", "bedrooms": 3}
+    assert ratings["Hoole"] == 8 and ratings["Curzon Park"] == 6.5 and ratings["Newton"] == 5
+
+
+def test_preferences_are_optional(tmp_path, clean_env):
+    assert "prefer" not in _load(tmp_path, ENV)["buy"]
+
+
+@pytest.mark.parametrize("old,new,named", [
+    ("BUY_MAX_PRICE=250000", "", "BUY_MAX_PRICE"),
+    ("BUY_MAX_PRICE=250000", "BUY_MAX_PRICE=98k", "BUY_MAX_PRICE"),
+    ("Hoole:8", "Hoole:98", "AREA_RATINGS"),
+    ("Hoole:8", "Hool98:8", "AREA_RATINGS"),
+])
+def test_bad_settings_are_named_but_never_printed(tmp_path, clean_env, old, new, named):
+    with pytest.raises(settings.SettingsError) as error:
+        _load(tmp_path, ENV.replace(old, new))
+    assert named in str(error.value) and "98" not in str(error.value)
+
+
+def test_public_files_hold_no_private_settings():
+    root = settings.Path(__file__).parent.parent
+    config = settings.yaml.safe_load((root / "config.yaml").read_text())
+    assert "max_price" not in config["buy"] and "max_price" not in config["rent"] and "location" not in config
+    assert not any("rating" in a for a in config["areas"]["list"])
+
+
+def test_street_rule_beats_the_label_but_not_a_namesake_elsewhere():
+    areas = {"default_rating": 5, "list": [
+        {"name": "Curzon Park", "rating": 9, "lat": 53.1815, "lon": -2.9075, "radius_km": 0.6},
+        {"name": "Saltney", "rating": 4, "lat": 53.177, "lon": -2.94, "radius_km": 1.0, "streets": ["Mount Pleasant"]}]}
+    for address in ("Mount Pleasant, Chester, CH4", "48 Mount Pleasant Curzon Park Chester CH4 8BW"):
+        assert scoring.assign_area(address, 53.18, -2.915, areas) == ("Saltney", 4)
+    assert scoring.assign_area("Lansdowne Grove, Chester", 53.18, -2.913, areas)[0] == "Curzon Park"
+    assert scoring.assign_area("Mount Pleasant, Elton", 53.276, -2.819, areas)[0] == "Other"
+
+
+@pytest.mark.parametrize("kind,beds,expected", [
+    ("Detached", 3, 1.0), ("Link Detached House", 3, 1.0), ("Detached", 4, 0.75), ("Semi-Detached", 3, 0.5),
+    ("Terraced", 2, 0.25), ("Terraced", 6, 0.0), (None, None, 0.0),
+])
+def test_preference_score(kind, beds, expected):
+    prefer = {"property_type": "detached", "bedrooms": 3}
+    assert scoring.preference_score({"property_type": kind, "bedrooms": beds}, prefer) == expected
+    assert scoring.preference_score({"property_type": kind, "bedrooms": beds}, {}) == 1.0
+
+
+def test_preference_moves_the_score_without_ruling_out():
+    cfg = {**BUY_CFG, "prefer": {"property_type": "detached", "bedrooms": 3},
+           "weights": {"area": 0.255, "value": 0.255, "negotiability": 0.2125, "lisa": 0.1275, "preference": 0.15}}
+    match = scoring.score_buy(buy_row(property_type="Detached"), BENCH, cfg, TODAY, [])
+    miss = scoring.score_buy(buy_row(property_type="Terraced"), BENCH, cfg, TODAY, [])
+    assert match["score"] - miss["score"] == pytest.approx(7.5, abs=0.11) and miss["score"] > 50
+    assert match["offer_price"] == miss["offer_price"]
