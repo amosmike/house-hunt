@@ -56,6 +56,9 @@ jobs:
             echo "No CLAUDE_CODE_OAUTH_TOKEN secret: new houses stay unrated."
             exit 0
           fi
+          # A token copied from a wrapped terminal line picks up a line break; it never has one of its own.
+          CLAUDE_CODE_OAUTH_TOKEN=$(printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" | tr -d '[:space:]')
+          echo "::add-mask::$CLAUDE_CODE_OAUTH_TOKEN"
           npm install -g @anthropic-ai/claude-code
           python -u -m house_hunt condition --check
           python -u -m house_hunt condition --limit 60
