@@ -3,7 +3,8 @@ from datetime import date
 
 import pytest
 
-from house_hunt import condition, dashboard, db, market, pipeline, report, rightmove, schools, scoring, settings, sold
+from house_hunt import (condition, dashboard, db, floorplans, market, pipeline, report, rightmove, schools, scoring, settings,
+                        sold, surroundings)
 
 TODAY = date(2026, 12, 29)
 AREAS = {
@@ -917,3 +918,158 @@ def test_a_source_being_down_keeps_last_months_schools(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         schools.refresh(conn, {"schools": {"centre": CENTRE, "radius_km": 20, "authorities": []}}, tmp_path, TODAY)
     assert (tmp_path / "schools.csv").read_text() == "old" and not (tmp_path / "catchments.json").exists()
+
+
+# ---------------------------------------------------------------- flood risk, noise and travel
+
+
+def flood_area(e, n, half, **properties):
+    ring = [[e - half, n - half], [e + half, n - half], [e + half, n + half], [e - half, n + half], [e - half, n - half]]
+    return {"geometry": {"type": "Polygon", "coordinates": [ring]}, "properties": properties}
+
+
+def flood_shapes(*features):
+    return surroundings.Shapes(list(features), lambda p: surroundings.BANDS.index(p["risk_band"]))
+
+
+def test_grid_reference_of_a_known_postcode():
+    e, n = surroundings.to_grid(53.190461, -2.89218)
+    assert abs(e - 340488) < 30 and abs(n - 366250) < 60
+
+
+def test_flood_band_is_the_one_over_the_house_with_worse_ones_nearby_noted():
+    over = flood_shapes(flood_area(0, 0, 50, risk_band="Low"), flood_area(0, 0, 20, risk_band="High"))
+    assert surroundings.flood_level(over, 0, 0) == ("High", None)
+    beside = flood_shapes(flood_area(0, 0, 50, risk_band="Low"), flood_area(55, 0, 15, risk_band="High"))
+    assert surroundings.flood_level(beside, 0, 0) == ("Low", "High")
+    near = flood_shapes(flood_area(55, 0, 15, risk_band="Low"))
+    assert surroundings.flood_level(near, 0, 0) == surroundings.flood_level(flood_shapes(), 0, 0) == ("Very low", None)
+
+
+def test_a_hole_in_a_flood_area_is_dry():
+    shape = flood_area(0, 0, 100, risk_band="High")
+    shape["geometry"]["coordinates"] += flood_area(0, 0, 65)["geometry"]["coordinates"]
+    assert surroundings.flood_level(flood_shapes(shape), 0, 0) == ("Very low", None)
+
+
+GRID = """Grid bounds: GeneralBounds[(0.0, 0.0), (100.0, 100.0)]
+Grid CRS: whatever
+Contents:
+Band 0:
+""" + "\n".join(" ".join("75.0" if col == 5 else "50.0" if row < 5 else "-96.0" for col in range(10)) for row in range(10))
+
+
+def test_road_noise_is_the_houses_not_the_road_the_pin_sits_in():
+    grid = surroundings.parse_grid(GRID)
+    assert surroundings.road_noise(grid, 55, 65) == 50.0      # one column of road through the circle
+    assert surroundings.road_noise(grid, 500, 500) is None    # off the map
+    with pytest.raises(surroundings.Unavailable):
+        surroundings.parse_grid("<html>slow down</html>")
+
+
+@pytest.mark.parametrize("road,rail,level", [(45, None, "Low"), (53, None, "Medium"), (45, 60, "High"), (None, None, None)])
+def test_noise_level_takes_the_louder(road, rail, level):
+    assert surroundings.noise_level(road, rail) == level
+
+
+class Answer:
+    def __init__(self, data=None, text="", status=200):
+        self.data, self.text, self.status_code = data, text, status
+
+    def json(self):
+        return self.data
+
+    def raise_for_status(self):
+        assert self.status_code == 200
+
+
+class Web:
+    """Stands in for the map services and routers."""
+
+    def __init__(self, country="England"):
+        self.country, self.asked = country, []
+
+    def post(self, url, json, timeout):
+        return Answer({"result": [{"query": p, "result": {"country": self.country}} for p in json["postcodes"]]})
+
+    def get(self, url, params, timeout, headers):
+        self.asked.append(url)
+        if "table/v1" in url:
+            return Answer({"code": "Ok", "durations": [[600, None] for _ in params["sources"].split(";")]})
+        if "sources_to_targets" in url:
+            return Answer({"sources_to_targets": [[{"time": 900}] for _ in json.loads(params["json"])["sources"]]})
+        if url.endswith("wcs"):
+            west, south = (float(v.split("(")[1].split(",")[0]) for k, v in params if k == "subset")
+            return Answer(text=GRID.replace("(0.0, 0.0), (100.0, 100.0)", f"({west}, {south}), ({west + 300}, {south + 300})").replace("-96.0", "50.0"))
+        return Answer({"type": "FeatureCollection", "features": []})
+
+
+def test_surroundings_are_looked_up_once_per_spot_and_wales_is_not_called_safe(tmp_path, monkeypatch):
+    monkeypatch.setattr(surroundings.time, "sleep", lambda s: None)
+    conn = db.connect(tmp_path / "t.db")
+    raw = {"id": 7, "displayAddress": "Hoole", "price": {"amount": 300000}, "bedrooms": 3, "location": {"latitude": 53.19, "longitude": -2.885}}
+    db.upsert_from_search(conn, rightmove.parse_listing(raw, "buy"), "2026-12-29")
+    conn.execute("UPDATE listings SET postcode = 'CH2 3AA', score = 50")
+    cfg = {"travel": {"places": [{"name": "Station", "at": [53.1968, -2.8796]}, {"name": "Island", "at": [53.3, -3.3]}]}}
+    web = Web()
+    assert surroundings.refresh(conn, cfg, 0, web) == {"around": 1, "travel": 1}
+    assert surroundings.refresh(conn, cfg, 0, web) == {"around": 0, "travel": 0} and len(web.asked) == 6   # four maps, one drive, and a walk to the near place only
+    report.export_csv(conn, {}, tmp_path)
+    row = next(schools.csv.DictReader((tmp_path / "buy.csv").open()))
+    assert (row["flood"], row["noise"], row["score"]) == ("Very low", "Low", "50.0")
+    assert "Station 10 min drive or 15 min walk" in row["around"] and "Island" not in row["around"]
+    assert "flood" not in (tmp_path / "rent.csv").read_text().splitlines()[0]
+
+    conn.execute("UPDATE listings SET lat = 53.1, lon = -3.0")  # moved: look again
+    surroundings.refresh(conn, cfg, 0, Web("Wales"))
+    row = dict(conn.execute("SELECT * FROM listings").fetchone())
+    assert row["flood"] is None and row["noise"] is None and "in Wales" in surroundings.describe(row)[0]
+
+
+def test_told_to_slow_down_it_waits_then_gives_up(monkeypatch):
+    waits = []
+    monkeypatch.setattr(surroundings.time, "sleep", waits.append)
+    busy = type("Busy", (), {"get": lambda self, *a, **k: Answer(status=429)})()
+    with pytest.raises(surroundings.Unavailable):
+        surroundings.ask("x", {}, busy, 5)
+    assert waits == [5, 30, 60]
+
+
+# ---------------------------------------------------------------- floor plans
+
+
+def plan_answer(*figures, whole=True, garages=None):
+    return {"figures": [{"number": n, "unit": u} for n, u in figures], "whole_house": whole,
+            "includes_garage": garages is not None, "garages": [{"length": a, "width": b} for a, b in garages or []]}
+
+
+@pytest.mark.parametrize("answer,expected", [
+    (plan_answer((82, "sqm")), (82.0, False)),
+    (plan_answer((473, "sqft"), (410, "sqft")), (82.0, False)),         # a figure for each floor
+    (plan_answer((70, "sqm"), whole=False), (None, False)),             # the ground floor only
+    (plan_answer((120, "sqm"), garages=[(5, 3)]), (105.0, True)),
+    (plan_answer((120, "sqm"), garages=[]), (None, False)),             # a garage of unknown size
+    (plan_answer((8200, "sqm")), (None, False)), (plan_answer(), (None, False)),
+])
+def test_floor_area_from_a_plan(answer, expected):
+    assert floorplans.area(answer) == expected
+
+
+def test_a_plan_is_read_once_and_the_listings_own_size_wins(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    raw = {"id": 7, "displayAddress": "Hoole", "price": {"amount": 300000}, "bedrooms": 3, "location": {"latitude": 53.19, "longitude": -2.885}}
+    db.upsert_from_search(conn, rightmove.parse_listing(raw, "buy"), "2026-12-29")
+    conn.execute("UPDATE listings SET floorplan_urls = ?", (json.dumps(["a", "b"]),))
+    image = {"type": "image"}
+    gone = floorplans.read(conn, {}, ask=None, fetch=lambda url: image if url == "a" else None)
+    assert gone["failed"] == 1 and len(floorplans.to_read(conn)) == 1   # half the plans is not the whole house
+    done = floorplans.read(conn, {}, ask=lambda content, model: (plan_answer((82, "sqm")), 0.01), fetch=lambda url: image)
+    assert done["found"] == 1 and floorplans.to_read(conn) == []
+    row = conn.execute("SELECT size_sqm, size_from FROM listings").fetchone()
+    assert tuple(row) == (82.0, "floor plan")
+
+    detail = {f: None for f in db.DETAIL_FIELDS} | {"size_sqm": None, "tenure": None, "key_features": []}
+    db.apply_detail(conn, 7, detail, "2026-12-30")
+    assert tuple(conn.execute("SELECT size_sqm, size_from FROM listings").fetchone()) == (82.0, "floor plan")
+    db.apply_detail(conn, 7, {**detail, "size_sqm": 90}, "2026-12-31")
+    assert tuple(conn.execute("SELECT size_sqm, size_from FROM listings").fetchone()) == (90.0, None)

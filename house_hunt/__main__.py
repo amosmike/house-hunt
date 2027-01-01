@@ -1,10 +1,10 @@
-"""python -m house_hunt scrape | condition | rescore | schools | email | dashboard"""
+"""python -m house_hunt scrape | condition | rescore | schools | surroundings | email | dashboard"""
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-from . import condition, dashboard, db, market, pipeline, report, schools, settings, sold
+from . import condition, dashboard, db, floorplans, market, pipeline, report, schools, settings, sold, surroundings
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,7 +19,7 @@ def main() -> None:
     p_scrape.add_argument("--max-details", type=int, default=None,
                           help="cap on property pages fetched per channel (the rest wait for the next run)")
     sub.add_parser("rescore", help="re-score and re-export without fetching (after editing .env, config.yaml or notes.csv)")
-    p_condition = sub.add_parser("condition", help="rate the condition and land of houses for sale from their photos with Claude, then re-score")
+    p_condition = sub.add_parser("condition", help="rate the condition and land of houses for sale from their photos, and read missing floor areas off their plans, with Claude, then re-score")
     p_condition.add_argument("--limit", type=int, default=None, help="rate at most this many, best ranked first")
     p_condition.add_argument("--only", choices=("buy", "land"), help="just one of the two searches")
     p_condition.add_argument("--dry-run", action="store_true", help="say what would be rated, without calling Claude")
@@ -28,6 +28,7 @@ def main() -> None:
     sub.add_parser("sold", help="refresh Land Registry sold prices now, then re-score")
     sub.add_parser("market", help="refresh mortgage rates and the house price index now, then re-score")
     sub.add_parser("schools", help="refresh school catchments, results and Ofsted now, then re-export")
+    sub.add_parser("surroundings", help="look up flood risk, noise and travel times for houses without them, then re-export")
     sub.add_parser("dashboard", help="build reports/dashboard.html, a self-contained page of the latest data")
     p_email = sub.add_parser("email", help="build the weekly digest and send it")
     p_email.add_argument("--dry-run", action="store_true", help="write the HTML to reports/ but do not send")
@@ -59,15 +60,20 @@ def main() -> None:
     if args.command == "condition" and args.dry_run:
         todo = condition.to_rate(conn, args.redo, args.only)
         print(f"{len(todo)} houses to rate; this run would do {len(todo[:args.limit])}, one Claude call each")
+        print(f"{len(floorplans.to_read(conn))} floor plans to read, one short Claude call each")
         return
 
-    if args.command in ("scrape", "condition", "rescore", "sold", "market", "schools"):
+    if args.command in ("scrape", "condition", "rescore", "sold", "market", "schools", "surroundings"):
         if args.command == "scrape":
             pipeline.scrape(conn, cfg, today, args.max_details, args.db.parent)
         elif args.command == "condition":
             summary = condition.rate(conn, cfg, today.isoformat(), args.limit, args.redo, args.only)
             stopped = summary.get("stopped")
             print(f"[condition] {summary}")
+            if not stopped:
+                summary = floorplans.read(conn, cfg, args.limit)
+                stopped = summary.get("stopped")
+                print(f"[floorplans] {summary}")
         elif args.command == "sold":
             print(f"Loaded {sold.refresh(conn, cfg, today, force=True)} Land Registry sales")
             print(f"Matched {sold.match_sales(conn, today)} tracked houses to their sale")
@@ -75,6 +81,8 @@ def main() -> None:
             print(f"Loaded {market.refresh(conn, cfg, today, force=True)} rate and price-index points")
         elif args.command == "schools":
             print(f"Loaded {schools.refresh(conn, cfg, args.db.parent, today, force=True)} schools")
+        elif args.command == "surroundings":
+            print(f"Looked up {surroundings.refresh(conn, cfg)}")
         pipeline.place_schools(conn, args.db.parent)
         pipeline.rescore(conn, cfg, today, notes)
         report.export_csv(conn, notes, args.db.parent)

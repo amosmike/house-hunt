@@ -54,6 +54,12 @@ schools:                     # catchments, exam results and Ofsted: shown for ea
   not_on_map:                # opened since the council drew its map: a circle around the homes each one serves
     - {phase: primary, name: Kings Moat Community Primary School, centre: [53.1665, -2.9070], radius_km: 0.4}   # Sept 2026
 
+travel:                      # minutes by car and on foot from each house for sale, without traffic: shown, not part of the score
+  places:                    # add your own. The times are published with the data, so a place can be worked out from them
+    - {name: City centre, at: [53.1905, -2.8915]}
+    - {name: Chester station, at: [53.1961, -2.8801]}   # the way out to the street
+    - {name: Countess of Chester Hospital, at: [53.2094, -2.8967]}
+
 rent:
   property_types: [detached, semi-detached, terraced]
   must_have: [garden]

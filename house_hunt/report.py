@@ -12,15 +12,18 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import db, schools
+from . import db, schools, surroundings
+
+AROUND_COLUMNS = ["flood", "flood_rivers", "flood_surface", "noise", "noise_road", "noise_rail", "around"]
 
 CSV_COLUMNS = [
     "id", "rank", "score", "status", "my_status", "address", "area", "postcode", "lat", "lon", "price", "price_qualifier",
-    "bedrooms", "bathrooms", "property_type", "size_sqm", "price_per_sqm", "value_vs_benchmark",
+    "bedrooms", "bathrooms", "property_type", "size_sqm", "size_from", "price_per_sqm", "value_vs_benchmark",
     "offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_area", "score_value", "score_negotiability",
     "score_lisa", "score_preference", "score_condition", "condition", "condition_why", "repair_cost", "epc_rating",
     "primary_school", "secondary_school", "primary_results",
     "secondary_results", "schools", "school_notes",
+    *AROUND_COLUMNS,
     "score_extras", "tenure", "council_tax_band", "listed_on", "first_seen", "last_seen",
     "removed_on", "removed_reason", "first_price", "street_sales", "street_median", "area_sold_median",
     "sold_price", "sold_on", "sold_match", "signals", "my_note", "agent", "url",
@@ -28,16 +31,17 @@ CSV_COLUMNS = [
 RENT_SKIP = {"offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_negotiability", "score_lisa", "score_preference",
              "score_condition", "condition", "condition_why", "repair_cost", "epc_rating", "tenure",
              "street_sales", "street_median", "area_sold_median", "sold_price", "sold_on", "sold_match",
-             *db.SCHOOL_FIELDS}
+             "size_from", *db.SCHOOL_FIELDS, *AROUND_COLUMNS}
 BUY_SKIP = {"score_extras"}
 
 
 LAND_COLUMNS = [
     "id", "rank", "score", "status", "my_status", "address", "area", "miles", "postcode", "lat", "lon", "price", "price_qualifier",
-    "bedrooms", "bathrooms", "property_type", "size_sqm", "land", "land_acres", "land_why", "condition",
+    "bedrooms", "bathrooms", "property_type", "size_sqm", "size_from", "land", "land_acres", "land_why", "condition",
     "condition_why", "repair_cost", "epc_rating",
     "primary_school", "secondary_school", "primary_results",
     "secondary_results", "schools", "school_notes",
+    *AROUND_COLUMNS,
     "offer_price", "offer_vs_asking", "offer_why", "lisa_gap",
     "score_preference", "tenure", "listed_on", "first_seen", "last_seen", "removed_on", "removed_reason",
     "first_price", "signals", "my_note", "agent", "url",
@@ -81,7 +85,8 @@ def _with_notes(conn: sqlite3.Connection, notes: dict[int, dict], found) -> list
 
 def _flat(row: dict) -> dict:
     """The JSON lists as plain text."""
-    return {**row, "signals": "; ".join(row["signal_list"]), "school_notes": " | ".join(json.loads(row["school_notes"] or "[]"))}
+    return {**row, "signals": "; ".join(row["signal_list"]), "school_notes": " | ".join(json.loads(row["school_notes"] or "[]")),
+            "around": " | ".join(surroundings.describe(row))}
 
 
 def export_csv(conn: sqlite3.Connection, notes: dict[int, dict], out_dir: Path) -> None:
@@ -113,9 +118,13 @@ def export_sold_csv(conn: sqlite3.Connection, sales: list[dict], out_dir: Path) 
 
 
 def export_map_csv(out_dir: Path, basemap: Path) -> None:
-    """What the dashboard's map draws behind the houses: the background, then the school catchments."""
-    with basemap.open(newline="") as fh:
-        rows = list(csv.DictReader(fh))
+    """What the dashboard's map draws behind the houses: the background, walking times from the station,
+    then the school catchments."""
+    rows = []
+    for source in (basemap, basemap.with_name("walks.csv")):
+        if source.exists():
+            with source.open(newline="") as fh:
+                rows += csv.DictReader(fh)
     catchments, table = schools.load(out_dir) or ({}, {})
     for phase, shapes in catchments.items():
         for c in shapes:

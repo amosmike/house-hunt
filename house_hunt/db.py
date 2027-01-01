@@ -157,6 +157,18 @@ ADDED_COLUMNS = {
     "secondary_results": "REAL",
     "schools": "REAL",               # the two averaged
     "school_notes": "TEXT",          # JSON list
+    "size_from": "TEXT",             # where size_sqm came from when the listing did not give it
+    "floorplan_key": "TEXT",         # which set of plans was read
+    "flood": "TEXT",                 # Very low | Low | Medium | High: the worse of the next two
+    "flood_rivers": "TEXT",
+    "flood_surface": "TEXT",
+    "noise": "TEXT",                 # Low | Medium | High: the louder of the next two
+    "noise_road": "REAL",            # decibels, averaged over day, evening and night
+    "noise_rail": "REAL",
+    "around_notes": "TEXT",          # JSON list
+    "around_key": "TEXT",            # the spot that was looked up
+    "travel": "TEXT",                # JSON: place -> {drive, walk} in minutes
+    "travel_key": "TEXT",
     "street_sales": "INTEGER",       # sales on the same street in the sold-price window
     "street_median": "INTEGER",
     "area_sold_median": "INTEGER",   # median sold price, same area and house type
@@ -259,11 +271,12 @@ def apply_detail(conn: sqlite3.Connection, listing_id: int, detail: dict, today:
     conn.execute(
         f"""UPDATE listings SET {', '.join(f'{f} = ?' for f in DETAIL_FIELDS)},
                 size_sqm = COALESCE(?, size_sqm),
+                size_from = CASE WHEN ? IS NULL THEN size_from END,
                 tenure = COALESCE(?, tenure),
                 key_features = ?,
                 detail_fetched_at = ?
             WHERE id = ?""",
-        [*(detail[f] for f in DETAIL_FIELDS), detail["size_sqm"], detail["tenure"],
+        [*(detail[f] for f in DETAIL_FIELDS), detail["size_sqm"], detail["size_sqm"], detail["tenure"],
          json.dumps(detail["key_features"]), today, listing_id],
     )
 
@@ -292,6 +305,10 @@ def save_land(conn: sqlite3.Connection, listing_id: int, scores: dict) -> None:
 def save_schools(conn: sqlite3.Connection, listing_id: int, found: dict) -> None:
     conn.execute(f"UPDATE listings SET {', '.join(f'{f} = ?' for f in SCHOOL_FIELDS)} WHERE id = ?",
                  [*(found.get(f) for f in SCHOOL_FIELDS), listing_id])
+
+
+def save_fields(conn: sqlite3.Connection, listing_id: int, fields: dict) -> None:
+    conn.execute(f"UPDATE listings SET {', '.join(f'{f} = ?' for f in fields)} WHERE id = ?", [*fields.values(), listing_id])
 
 
 def price_changes(conn: sqlite3.Connection) -> dict[int, list[tuple[str, int]]]:

@@ -8,6 +8,7 @@ One page, six tabs: houses to buy, a map, farms and houses with land, houses to 
 | `standalone.html` | A shell that lets the page run in any browser, with stand-ins for what a Claude artifact provides |
 | `datasets.json` | The seven data sources, with the title and description each one carries |
 | `build_basemap.py`, `basemap.csv` | The map's background, drawn once from OpenStreetMap (ODbL licence). Run the script again only if the search area moves |
+| `build_walks.py`, `walks.csv` | The 20 and 30 minute walking areas round Chester station, drawn once from OpenStreetMap routing (Valhalla) |
 | `vendor/d3.min.js` | The charting library (D3, ISC licence), inlined into the standalone build |
 
 ## Open it in a browser

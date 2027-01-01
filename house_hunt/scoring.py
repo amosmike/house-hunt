@@ -326,6 +326,8 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
         if benchmark:
             ratio = all_in(row) / row["size_sqm"] / benchmark
             facts.append(f"£{ppsqm:,.0f} per m²{worked}, {versus(ratio)} the {scope} median (£{benchmark:,.0f})")
+        if row.get("size_from"):
+            facts.append(f"{row['size_sqm']:.0f} m², read off the {row['size_from']}")
     else:
         benchmark = bench["price_by_beds"].get(row.get("bedrooms"))
         confidence = 0.6  # price per bedroom is a much rougher guide

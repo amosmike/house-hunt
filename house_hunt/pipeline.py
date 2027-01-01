@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from statistics import median
 
-from . import db, market, schools, scoring, sold
+from . import db, market, schools, scoring, sold, surroundings
 from .rightmove import Client, Gone, ParseError, fetch_detail, fetch_keywords, fetch_search, parse_listing
 
 CHANNELS = ("buy", "rent")
@@ -154,6 +154,12 @@ def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | 
             print(f"[schools] loaded {loaded} schools")
     except (OSError, RuntimeError, LookupError, ValueError, StopIteration) as exc:
         print(f"[schools] skipped: {exc!r}")
+    try:
+        looked_up = surroundings.refresh(conn, cfg)
+        if any(looked_up.values()):
+            print(f"[surroundings] flood risk and noise for {looked_up['around']} houses, travel times for {looked_up['travel']}")
+    except (OSError, RuntimeError, LookupError, ValueError, AttributeError) as exc:
+        print(f"[surroundings] skipped: {exc!r}")
     return summary
 
 

@@ -17,7 +17,7 @@ Houses only (detached, semi-detached, terraced). The budget, search location, ar
 - **`data/land.csv`**: farms, and houses with room to grow food and keep a few hens, up to about 10 miles out. See "Farms and land" below.
 - **`data/market.csv`** and **`data/market_series.csv`**: whether conditions favour buyers, and the mortgage-rate and price history behind it.
 - **`data/schools.csv`**: every school with a catchment nearby, its results and its latest Ofsted outcome. See "Schools" below.
-- **`data/map.csv`**: what the dashboard's map draws behind the houses: rivers, roads and place names from OpenStreetMap, and the school catchments.
+- **`data/map.csv`**: what the dashboard's map draws behind the houses: rivers, roads and place names from OpenStreetMap, how far you can walk from the station, and the school catchments.
 - **`data/sold.csv`**: two years of actual sale prices in Chester from HM Land Registry.
 - **`data/properties.db`**: the SQLite database behind it, with price history and score history for each listing.
 - **`reports/`**: a copy of each email.
@@ -32,7 +32,7 @@ The scrape runs every day so that price drops, days on the market and listings t
 | Part | Weight | What it measures |
 |---|---|---|
 | Area | 16.5% | Your 0-10 rating for the area, from `.env` |
-| Value | 16.5% | Price per m², with the cost of any work added, against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area listed it falls back to price against other homes with the same bedrooms, at reduced weight |
+| Value | 16.5% | Price per m², with the cost of any work added, against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area on the listing or its floor plan it falls back to price against other homes with the same bedrooms, at reduced weight |
 | Leverage | 14% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
 | LISA | 8% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
 | Condition | 15% | The state it is in, 0-10, judged from the listing photos. See below |
@@ -87,6 +87,22 @@ Each house for sale shows the primary and secondary whose catchments it is in, w
 Results reflect a school's intake as well as its teaching, and living in a catchment gives priority, not a place. Before relying on one, check the address with the council: catchments change, and its map lags behind. Schools it does not show yet go under `schools: not_on_map` in `config.yaml` as a rough circle; Kings Moat, opened in September 2026, is the only one so far. Houses in Wales, Wirral and Halton have no catchment here.
 
 It is all refreshed monthly into `data/schools.csv` and `data/catchments.json`; `python -m house_hunt schools` does it straight away.
+
+### Flood risk, noise and travel
+
+Each house for sale also shows what is around it. None of this changes the score.
+
+- **Flood risk** is the Environment Agency's: very low, low, medium or high, for rivers and the sea and for surface water (heavy rain that the drains cannot take). The list shows the worse of the two. High is more than a 1 in 30 chance in a year, medium 1 in 100 to 1 in 30, low 1 in 1,000 to 1 in 100.
+- **Noise** is Defra's map of road and railway noise, in decibels averaged over day, evening and night. Low is under 53, the World Health Organization's guideline for roads; high is 60 or more. Aircraft are not included, and the railway map is from 2017 and starts at 55.
+- **Travel** is the time by car and on foot to the places under `travel` in `config.yaml`, from OpenStreetMap routing, with no allowance for traffic. Add your own places there, but the repo's data shows the times, so anyone could work out roughly where a place is.
+
+Flood risk and noise are read in a 30 metre circle round Rightmove's pin, which is often in the road or a few doors off. A medium or high risk from a river within 60 metres is noted. Before relying on either, [check the exact address on GOV.UK](https://www.gov.uk/check-long-term-flood-risk). Both maps stop at the Welsh border: houses in Wales say "not checked" and are left blank.
+
+Each house is looked up once, in the daily scrape, and again only if its pin moves. `python -m house_hunt surroundings` does any that are missing. The map services turn away rapid requests, so a full run over hundreds of houses takes about 20 minutes.
+
+### Floor areas
+
+About half the listings give no floor area. For those, Claude reads the figure printed on the floor plan, and the code converts and adds it up. Nothing is estimated from room sizes: if no area is printed, or the plans do not cover every floor, the house stays without one. Garages and outbuildings in the total are taken off when their size is printed; if not, the total is not used. The reasons under the house say when its size came from a plan. The listing's own figure always wins. It runs with the condition rating, one short Claude call for each plan, read once.
 
 ### Sold prices
 
@@ -150,6 +166,7 @@ uv venv && uv pip install -r requirements.txt pytest
 .venv/bin/python -m house_hunt dashboard      # build reports/dashboard.html
 .venv/bin/python -m house_hunt sold           # refresh Land Registry sold prices now
 .venv/bin/python -m house_hunt schools        # refresh catchments, school results and Ofsted now
+.venv/bin/python -m house_hunt surroundings   # flood risk, noise and travel times for houses without them
 .venv/bin/python -m house_hunt market         # refresh mortgage rates and the price index now
 .venv/bin/python -m pytest -q
 ```
