@@ -11,7 +11,7 @@ from zoneinfo import ZoneInfo
 
 from statistics import median
 
-from . import db, market, scoring, sold
+from . import db, market, schools, scoring, sold
 from .rightmove import Client, Gone, ParseError, fetch_detail, fetch_keywords, fetch_search, parse_listing
 
 CHANNELS = ("buy", "rent")
@@ -78,7 +78,8 @@ def apply_tenure_rule(conn: sqlite3.Connection, cfg: dict) -> None:
                      "AND excluded IS NULL AND tenure IS NOT NULL AND UPPER(tenure) <> 'FREEHOLD'")
 
 
-def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | None = None) -> dict:
+def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | None = None,
+           data_dir: Path | None = None) -> dict:
     client = Client()
     day = today.isoformat()
     summary = {}
@@ -147,6 +148,12 @@ def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | 
             print(f"[market] loaded {loaded} rate and price-index points")
     except (OSError, RuntimeError, KeyError, ValueError) as exc:
         print(f"[market] skipped: {exc}")
+    try:
+        loaded = schools.refresh(conn, cfg, data_dir, today) if data_dir else None
+        if loaded is not None:
+            print(f"[schools] loaded {loaded} schools")
+    except (OSError, RuntimeError, LookupError, ValueError, StopIteration) as exc:
+        print(f"[schools] skipped: {exc!r}")
     return summary
 
 
@@ -176,6 +183,16 @@ def buy_config(conn: sqlite3.Connection, cfg: dict) -> dict:
     typical = min(0.10, max(0.0, -median(gaps)))
     return {**cfg["buy"], "typical_discount": typical,
             "typical_source": f"the {len(gaps)} tracked houses that sold went {typical:.1%} under asking"}
+
+
+def place_schools(conn: sqlite3.Connection, data_dir: Path) -> None:
+    """Work out the catchments for every house for sale. Shown alongside the score, not part of it."""
+    loaded = schools.load(data_dir)
+    if loaded is None:
+        return
+    for r in conn.execute("SELECT id, lat, lon FROM listings WHERE channel IN ('buy', 'land')").fetchall():
+        db.save_schools(conn, r["id"], schools.for_house(r["lat"], r["lon"], *loaded))
+    conn.commit()
 
 
 def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, dict]) -> None:

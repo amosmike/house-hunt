@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from house_hunt import condition, dashboard, db, market, pipeline, report, rightmove, scoring, settings, sold
+from house_hunt import condition, dashboard, db, market, pipeline, report, rightmove, schools, scoring, settings, sold
 
 TODAY = date(2026, 12, 29)
 AREAS = {
@@ -768,3 +768,131 @@ def test_email_has_a_land_section_with_its_own_scores(tmp_path):
     assert [r["id"] for r in digest["land"]["new"]] == [1, 2] and digest["buy"]["new"] == []
     html = report.render(digest)[1]
     assert "Farms and houses with land" in html and "1.5 acres" in html and "For sale by auction" in html
+
+
+# ---------------------------------------------------------------- schools
+
+
+def square(name, west, south, size=0.02, hole=None):
+    ring = [[west, south], [west + size, south], [west + size, south + size], [west, south + size], [west, south]]
+    return {"properties": {"SCHOOL": name}, "geometry": {"type": "MultiPolygon", "coordinates": [[ring, *([hole] if hole else [])]]}}
+
+
+def school(phase, name, results="5.0", church="0", **over):
+    return {"phase": phase, "catchment": name, "school": name, "urn": "1", "church": church, "results": results,
+            "ofsted": "Good", "ofsted_on": "2025-02-04", **over}
+
+
+CENTRE = [53.19, -2.89]
+CATCHMENTS = {
+    "primary": schools.parse_catchments([square("Hill Primary", -2.90, 53.18), square("St Ann CE", -2.89, 53.18)], CENTRE, 20),
+    "secondary": schools.parse_catchments([square("Shared Area: North High/South High", -2.90, 53.18)], CENTRE, 20),
+}
+SCHOOLS = {(s["phase"], s["catchment"]): s for s in (
+    school("primary", "Hill Primary", "6.0"), school("primary", "St Ann CE", "9.0", church="1"),
+    school("secondary", "North High", "4.0"), school("secondary", "South High", "8.0"))}
+
+
+def test_catchments_overlap_have_holes_and_stop_at_the_search_area():
+    hole = [[-2.895, 53.185], [-2.885, 53.185], [-2.885, 53.195], [-2.895, 53.195], [-2.895, 53.185]]
+    found = schools.parse_catchments([square("  A   School ", -2.90, 53.18, hole=hole), square("Far", -1.0, 53.18)], CENTRE, 20)
+    assert [c["name"] for c in found] == ["A School"]
+    assert schools.find(found, 53.182, -2.898) == ["A School"] and schools.find(found, 53.19, -2.89) == []
+    assert schools.find(CATCHMENTS["primary"], 53.19, -2.885) == ["Hill Primary", "St Ann CE"]
+    with pytest.raises(ValueError):
+        schools.parse_catchments([square("Far", -1.0, 53.18)], CENTRE, 20)
+
+
+def test_a_house_gets_its_schools_and_the_better_one_counts_unless_it_is_a_church_school():
+    both = schools.for_house(53.19, -2.885, CATCHMENTS, SCHOOLS)
+    assert both["primary_school"] == "Hill Primary or St Ann CE" and both["primary_results"] == 6.0
+    assert both["secondary_school"] == "North High or South High" and both["secondary_results"] == 8.0
+    assert both["schools"] == 7.0 and "check its admission rules" in both["school_notes"]
+    only_church = schools.for_house(53.19, -2.875, CATCHMENTS, SCHOOLS)
+    assert only_church["primary_results"] == 9.0 and only_church["schools"] is None
+    assert "No secondary catchment" in only_church["school_notes"]
+    assert set(schools.for_house(53.0, -3.2, CATCHMENTS, SCHOOLS).values()) == {None}
+    assert set(schools.for_house(None, None, CATCHMENTS, SCHOOLS).values()) == {None}
+
+
+def test_a_new_school_without_results_leaves_the_figure_blank():
+    table = {**SCHOOLS, ("primary", "New Primary"): school("primary", "New Primary", "", ofsted="", ofsted_on="")}
+    shapes = {**CATCHMENTS, "primary": [*CATCHMENTS["primary"], schools.circle("New Primary", [53.19, -2.895], 0.3)]}
+    house = schools.for_house(53.19, -2.895, shapes, table)
+    assert house["primary_school"] == "Hill Primary or New Primary"
+    assert house["primary_results"] is None and house["schools"] is None and house["secondary_results"] == 8.0
+    assert "no results published yet. Not inspected" in house["school_notes"]
+
+
+def test_a_house_by_a_boundary_is_flagged():
+    edge = schools.for_house(53.19, -2.8999, CATCHMENTS, SCHOOLS)["school_notes"]
+    assert "Very near the edge of the primary catchment" in edge
+    assert "Very near" not in schools.for_house(53.19, -2.895, CATCHMENTS, SCHOOLS)["school_notes"]
+
+
+def test_ofsted_outcome_is_the_newest_of_three_kinds_of_inspection():
+    graded = {"Inspection start date of latest OEIF graded inspection": "20/11/2019", "Latest OEIF overall effectiveness": "2",
+              "Latest OEIF quality of education": "2"}
+    visit = {"Date of latest ungraded inspection": "30/04/2025", "Ungraded inspection overall outcome": "Standards maintained"}
+    card = {"Inspection start date": "07/07/2026", "Achievement": "Needs attention", "Inclusion": "Strong standard",
+            "Curriculum and teaching": "Needs attention", "Leadership and governance": "Expected standard"}
+    assert schools.latest_ofsted(graded) == ("Good", date(2019, 11, 20))
+    assert schools.latest_ofsted({**graded, **visit}) == ("Standards maintained (graded Good in 2019)", date(2025, 4, 30))
+    assert schools.latest_ofsted({**graded, **visit, **card})[0] == (
+        "needs attention for curriculum and teaching and achievement; strong standard for inclusion")
+    assert schools.latest_ofsted({**graded, "Latest OEIF overall effectiveness": "Not judged"})[0] == "Good for quality of education"
+    assert schools.latest_ofsted({"Inspection start date": "NULL", "Achievement": "NULL"}) == (None, None)
+
+
+def ofsted_row(name, number, phase="Primary", **over):
+    return {"School name": name, "LAESTAB": number, "URN": number, "Ofsted phase": phase, "Local authority": "Here",
+            "Designated religious character": "None", **over}
+
+
+def test_school_names_match_across_sources_without_guessing():
+    rows = [ofsted_row("Frodsham CofE Primary School", "1"), ofsted_row("Frodsham Primary Academy", "2"),
+            ofsted_row("Kingsley Community Primary School and Nursery", "3"), ofsted_row("Hill School", "4"),
+            ofsted_row("Hill Academy", "5"), ofsted_row("Port College", "6", "Secondary")]
+    found = lambda name, phase="primary", aliases={}: (schools.match(name, phase, rows, aliases) or {}).get("URN")
+    assert found("Frodsham Church of England Primary School") == "1"
+    assert found("Kingsley Community Primary School & Nursery School") == "3"
+    assert found("Hill Primary School") is None  # two fit
+    assert found("Old Name Academy", "secondary") is None
+    assert found("Old Name Academy", "secondary", {"Old Name Academy": "Port College"}) == "6"
+
+
+def test_results_are_ranked_against_mainstream_schools_in_england():
+    inspected = [ofsted_row("Hill Primary School", "1", **{"Designated religious character": "Church of England"}),
+                 ofsted_row("B", "2"), ofsted_row("C", "3"), ofsted_row("D", "4"), ofsted_row("Special", "5", "Special")]
+    results = {"primary": {"1": [60, 70], "2": [40], "3": [50], "4": [90], "5": [0]}, "secondary": {}}
+    rows = schools.build({"primary": CATCHMENTS["primary"][:1], "secondary": []}, inspected, results, {"authorities": ["Here"]})
+    assert len(rows) == 1
+    assert (rows[0]["results_percent"], rows[0]["results_years"], rows[0]["results"], rows[0]["church"]) == (65, 2, 5.0, 1)
+
+
+def test_schools_reach_the_csv_and_leave_the_score_alone(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    raw = {"id": 7, "displayAddress": "Hoole", "price": {"amount": 300000}, "bedrooms": 3, "location": {"latitude": 53.19, "longitude": -2.885}}
+    db.upsert_from_search(conn, rightmove.parse_listing(raw, "buy"), "2026-12-29")
+    conn.execute("UPDATE listings SET score = 50")
+    pipeline.place_schools(conn, tmp_path)  # nothing fetched yet: no harm
+    (tmp_path / "catchments.json").write_text(json.dumps(CATCHMENTS))
+    with (tmp_path / "schools.csv").open("w", newline="") as fh:
+        writer = schools.csv.DictWriter(fh, fieldnames=schools.COLUMNS)
+        writer.writeheader()
+        writer.writerows(SCHOOLS.values())
+    pipeline.place_schools(conn, tmp_path)
+    report.export_csv(conn, {}, tmp_path)
+    row = next(schools.csv.DictReader((tmp_path / "buy.csv").open()))
+    assert (row["schools"], row["score"]) == ("7.0", "50.0") and row["school_notes"].startswith("Primary: Hill Primary: results better than 60%")
+    assert "schools" not in (tmp_path / "rent.csv").read_text().splitlines()[0]
+
+
+def test_a_source_being_down_keeps_last_months_schools(tmp_path, monkeypatch):
+    conn = db.connect(tmp_path / "t.db")
+    (tmp_path / "schools.csv").write_text("old")
+    monkeypatch.setattr(schools, "fetch_catchments", lambda *a: dict(CATCHMENTS))
+    monkeypatch.setattr(schools, "fetch_ofsted", lambda *a: (_ for _ in ()).throw(OSError("down")))
+    with pytest.raises(OSError):
+        schools.refresh(conn, {"schools": {"centre": CENTRE, "radius_km": 20, "authorities": []}}, tmp_path, TODAY)
+    assert (tmp_path / "schools.csv").read_text() == "old" and not (tmp_path / "catchments.json").exists()

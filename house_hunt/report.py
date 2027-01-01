@@ -12,25 +12,33 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
+from . import db
+
 CSV_COLUMNS = [
     "id", "rank", "score", "status", "my_status", "address", "area", "postcode", "price", "price_qualifier",
     "bedrooms", "bathrooms", "property_type", "size_sqm", "price_per_sqm", "value_vs_benchmark",
     "offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_area", "score_value", "score_negotiability",
     "score_lisa", "score_preference", "score_condition", "condition", "condition_why", "repair_cost", "epc_rating",
+    "primary_school", "secondary_school", "primary_results",
+    "secondary_results", "schools", "school_notes",
     "score_extras", "tenure", "council_tax_band", "listed_on", "first_seen", "last_seen",
     "removed_on", "removed_reason", "first_price", "street_sales", "street_median", "area_sold_median",
     "sold_price", "sold_on", "sold_match", "signals", "my_note", "agent", "url",
 ]
 RENT_SKIP = {"offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_negotiability", "score_lisa", "score_preference",
              "score_condition", "condition", "condition_why", "repair_cost", "epc_rating", "tenure",
-             "street_sales", "street_median", "area_sold_median", "sold_price", "sold_on", "sold_match"}
+             "street_sales", "street_median", "area_sold_median", "sold_price", "sold_on", "sold_match",
+             *db.SCHOOL_FIELDS}
 BUY_SKIP = {"score_extras"}
 
 
 LAND_COLUMNS = [
     "id", "rank", "score", "status", "my_status", "address", "area", "miles", "postcode", "price", "price_qualifier",
     "bedrooms", "bathrooms", "property_type", "size_sqm", "land", "land_acres", "land_why", "condition",
-    "condition_why", "repair_cost", "epc_rating", "offer_price", "offer_vs_asking", "offer_why", "lisa_gap",
+    "condition_why", "repair_cost", "epc_rating",
+    "primary_school", "secondary_school", "primary_results",
+    "secondary_results", "schools", "school_notes",
+    "offer_price", "offer_vs_asking", "offer_why", "lisa_gap",
     "score_preference", "tenure", "listed_on", "first_seen", "last_seen", "removed_on", "removed_reason",
     "first_price", "signals", "my_note", "agent", "url",
 ]
@@ -71,6 +79,11 @@ def _with_notes(conn: sqlite3.Connection, notes: dict[int, dict], found) -> list
     return rows
 
 
+def _flat(row: dict) -> dict:
+    """The JSON lists as plain text."""
+    return {**row, "signals": "; ".join(row["signal_list"]), "school_notes": " | ".join(json.loads(row["school_notes"] or "[]"))}
+
+
 def export_csv(conn: sqlite3.Connection, notes: dict[int, dict], out_dir: Path) -> None:
     for channel, skip in (("buy", BUY_SKIP), ("rent", RENT_SKIP)):
         columns = [c for c in CSV_COLUMNS if c not in skip]
@@ -78,7 +91,7 @@ def export_csv(conn: sqlite3.Connection, notes: dict[int, dict], out_dir: Path) 
             writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
             writer.writeheader()
             for row in load(conn, channel, notes):
-                writer.writerow({**row, "signals": "; ".join(row["signal_list"])})
+                writer.writerow(_flat(row))
 
 
 def export_land_csv(conn: sqlite3.Connection, notes: dict[int, dict], min_score: float, out_dir: Path) -> None:
@@ -86,7 +99,7 @@ def export_land_csv(conn: sqlite3.Connection, notes: dict[int, dict], min_score:
         writer = csv.DictWriter(fh, fieldnames=LAND_COLUMNS, extrasaction="ignore")
         writer.writeheader()
         for row in load_land(conn, notes, min_score):
-            writer.writerow({**row, "signals": "; ".join(row["signal_list"])})
+            writer.writerow(_flat(row))
 
 
 def export_sold_csv(conn: sqlite3.Connection, sales: list[dict], out_dir: Path) -> None:

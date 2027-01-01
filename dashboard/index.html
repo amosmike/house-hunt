@@ -79,7 +79,7 @@
 
     <div class="hh-card" id="buy-table-card">
       <h2 class="hh-h2">Every house to buy, ranked</h2>
-      <p class="hh-note">★ marks the sweet spot: a house type you prefer with at least the bedrooms you want. Score out of 100: sweet spot 30%, area 16.5%, price per m² against similar homes 16.5%, condition 15%, how strong your hand is 14%, fit with the LISA cap 8%. Condition is out of 10, judged by Claude from the listing photos, and a rough cost for the work is added to the price before it is compared. A house below 5 also loses 10 points for each point under. "Offer" is what the tracker suggests offering, which can be under, at or over asking; the line under each house gives the reasons, then the facts behind the score. It is a rule of thumb, not a valuation.</p>
+      <p class="hh-note">★ marks the sweet spot: a house type you prefer with at least the bedrooms you want. Score out of 100: sweet spot 30%, area 16.5%, price per m² against similar homes 16.5%, condition 15%, how strong your hand is 14%, fit with the LISA cap 8%. Condition is out of 10, judged by Claude from the listing photos, and a rough cost for the work is added to the price before it is compared. A house below 5 also loses 10 points for each point under. Schools is out of 10 and is not part of the score: it averages the primary and secondary whose catchments the house is in, where 7 means better results than 70% of England's schools. It is blank where there is no catchment or a school is too new to have results. Results say a lot about a school's intake, and a catchment gives priority, not a place. "Offer" is what the tracker suggests offering, which can be under, at or over asking; the line under each house gives the reasons, then the facts behind the score. It is a rule of thumb, not a valuation.</p>
       <div class="hh-controls">
         <label>Area <select class="dash-select" data-draw="buy-area" aria-label="Area" data-source="buy"></select></label>
         <label>Sort by <select class="dash-select" id="buy-sort" aria-label="Sort by">
@@ -87,6 +87,7 @@
           <option value="price">Lowest price</option>
           <option value="price_per_sqm">Lowest price per m²</option>
           <option value="condition">Best condition</option>
+          <option value="schools">Best schools</option>
           <option value="listed_on">Longest on the market</option>
         </select></label>
         <label><input type="checkbox" id="buy-sweet-only"> ★ Sweet spot only</label>
@@ -102,6 +103,7 @@
             <th data-field="price" class="hh-r">Asking</th>
             <th data-field="offer_price" class="hh-r">Offer</th>
             <th data-field="condition" class="hh-r">Condition</th>
+            <th data-field="schools" class="hh-r">Schools</th>
             <th data-field="lisa_gap" class="hh-r">Over LISA cap</th>
             <th data-field="bedrooms" class="hh-r">Beds</th>
             <th data-field="property_type">Type</th>
@@ -126,7 +128,7 @@
 
     <div class="hh-card" id="land-table-card">
       <h2 class="hh-h2">Farms and houses with land, ranked</h2>
-      <p class="hh-note">Houses up to about 10 miles outside Chester whose listing mentions land, plus any from the main search with a clearly large garden. Land is out of 10, judged by Claude from the photos and the listing: 6 is a large garden with space for vegetable beds and a hen run, 8 is around half an acre, 10 is two acres or more. Acres are shown only where the listing states them. Score out of 100: land 45%, closeness to Chester 20%, condition 15%, house type and bedrooms 10%, fit with the LISA cap 10%. Auctions are included and labelled, with no suggested offer because the price is only a guide. Check the deeds for covenants before counting on hens: some houses, new estates especially, do not allow them.</p>
+      <p class="hh-note">Houses up to about 10 miles outside Chester whose listing mentions land, plus any from the main search with a clearly large garden. Land is out of 10, judged by Claude from the photos and the listing: 6 is a large garden with space for vegetable beds and a hen run, 8 is around half an acre, 10 is two acres or more. Acres are shown only where the listing states them. Score out of 100: land 45%, closeness to Chester 20%, condition 15%, house type and bedrooms 10%, fit with the LISA cap 10%. Auctions are included and labelled, with no suggested offer because the price is only a guide. Schools is as on the "To buy" tab, and is blank outside Cheshire. Check the deeds for covenants before counting on hens: some houses, new estates especially, do not allow them.</p>
       <div class="hh-tablewrap">
         <table class="hh-table" data-source="land" data-row-key="id">
           <thead><tr>
@@ -139,6 +141,7 @@
             <th data-field="land" class="hh-r">Land</th>
             <th data-field="land_acres" class="hh-r">Acres</th>
             <th data-field="condition" class="hh-r">Condition</th>
+            <th data-field="schools" class="hh-r">Schools</th>
             <th data-field="bedrooms" class="hh-r">Beds</th>
             <th data-field="property_type">Type</th>
             <th data-field="listed_on">Listed</th>
@@ -481,6 +484,11 @@
       b.textContent = r.offer_why;
       td.append(b, (r.signals || '').slice(r.offer_why.length).replace(/^; /, ' '));
     } else td.textContent = parts.join('; ');
+    for (const note of (r.school_notes || '').split(' | ').filter(Boolean)) {
+      const line = document.createElement('div');
+      line.textContent = note;
+      td.append(line);
+    }
     tr.append(td);
     return tr;
   };
@@ -502,7 +510,7 @@
       if (x === null) return 1;
       if (y === null) return -1;
       const order = x < y ? -1 : x > y ? 1 : 0;
-      return (key === 'condition' ? -order : order) || num(a.rank) - num(b.rank);
+      return (key === 'condition' || key === 'schools' ? -order : order) || num(a.rank) - num(b.rank);
     });
   };
   window.hh.buyRows = buyRows;
@@ -519,10 +527,10 @@
       tr.append(
         cell(whole(r.rank)), cell(one(r.score), 'hh-r hh-score'), address, cell(r.area || ''),
         cell(money(r.price), 'hh-r'), cell(money(r.offer_price), 'hh-r hh-score'),
-        cell(one(r.condition), 'hh-r'), cell(num(r.lisa_gap) ? money(r.lisa_gap) : '£0', 'hh-r'),
+        cell(one(r.condition), 'hh-r'), cell(one(r.schools), 'hh-r'), cell(num(r.lisa_gap) ? money(r.lisa_gap) : '£0', 'hh-r'),
         cell(whole(r.bedrooms), 'hh-r'), cell(r.property_type || ''), cell(whole(r.size_sqm), 'hh-r'),
         cell(money(r.price_per_sqm), 'hh-r'));
-      return [tr, whyRow('buy', r, 12, true)];
+      return [tr, whyRow('buy', r, 13, true)];
     }));
     toggle('buy-none', status === 'ok' && rows.length === 0);
     toggle('buy-error', status === 'error');
@@ -553,9 +561,9 @@
       tr.dataset.key = r.id;
       tr.append(cell(whole(r.rank)), cell(one(r.score), 'hh-r hh-score'), addressCell(r), cell(one(r.miles), 'hh-r'),
         cell(money(r.price), 'hh-r'), cell(money(r.offer_price), 'hh-r hh-score'), cell(whole(r.land), 'hh-r'),
-        cell(num(r.land_acres) === null ? '' : d3.format('.2~f')(num(r.land_acres)), 'hh-r'), cell(one(r.condition), 'hh-r'),
+        cell(num(r.land_acres) === null ? '' : d3.format('.2~f')(num(r.land_acres)), 'hh-r'), cell(one(r.condition), 'hh-r'), cell(one(r.schools), 'hh-r'),
         cell(whole(r.bedrooms), 'hh-r'), cell(r.property_type || ''), cell(day(r.listed_on)));
-      return [tr, whyRow('land', r, 12, true)];
+      return [tr, whyRow('land', r, 13, true)];
     }));
     toggle('land-none', d.status === 'ok' && rows.length === 0);
     toggle('land-error', d.status === 'error' || d.status === 'missing');

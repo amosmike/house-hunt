@@ -151,6 +151,12 @@ ADDED_COLUMNS = {
     "land_rank": "INTEGER",
     "land_signals": "TEXT",          # JSON list
     "repair_cost": "INTEGER",        # rough pounds to bring it up to good condition
+    "primary_school": "TEXT",        # whose catchment it is in; "A or B" where they overlap
+    "secondary_school": "TEXT",
+    "primary_results": "REAL",       # 0-10: the share of England's schools it does better than
+    "secondary_results": "REAL",
+    "schools": "REAL",               # the two averaged
+    "school_notes": "TEXT",          # JSON list
     "street_sales": "INTEGER",       # sales on the same street in the sold-price window
     "street_median": "INTEGER",
     "area_sold_median": "INTEGER",   # median sold price, same area and house type
@@ -184,6 +190,7 @@ SCORE_FIELDS = [
 ]
 
 
+SCHOOL_FIELDS = ["primary_school", "secondary_school", "primary_results", "secondary_results", "schools", "school_notes"]
 LAND_FIELDS = ["miles", "land_score", "land_rank", "land_signals"]
 
 
@@ -280,6 +287,11 @@ def save_scores(conn: sqlite3.Connection, listing_id: int, scores: dict) -> None
 def save_land(conn: sqlite3.Connection, listing_id: int, scores: dict) -> None:
     conn.execute(f"UPDATE listings SET {', '.join(f'{f} = ?' for f in LAND_FIELDS)} WHERE id = ?",
                  [*(scores.get(f) for f in LAND_FIELDS), listing_id])
+
+
+def save_schools(conn: sqlite3.Connection, listing_id: int, found: dict) -> None:
+    conn.execute(f"UPDATE listings SET {', '.join(f'{f} = ?' for f in SCHOOL_FIELDS)} WHERE id = ?",
+                 [*(found.get(f) for f in SCHOOL_FIELDS), listing_id])
 
 
 def price_changes(conn: sqlite3.Connection) -> dict[int, list[tuple[str, int]]]:

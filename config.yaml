@@ -39,6 +39,21 @@ condition:                   # houses to buy, rated 0-10 from their photos by Cl
   run_down_points: 10        # ...this many for each point below
   repair_per_sqm: 80         # a guess: pounds of work per m² for each point below that
 
+schools:                     # catchments, exam results and Ofsted: shown for each house, not part of the score
+  centre: [53.1905, -2.8915]
+  radius_km: 20              # keep the catchments that reach this far
+  refresh_days: 30
+  authorities: [Cheshire West and Chester, Cheshire East]
+  aliases:                   # where the council's map still uses an old name: map name -> Ofsted name
+    "University of Chester Church of England Academy, Ellesmere Port": Ellesmere Port Church of England College
+    "Alvanley Primary School": Alvanley and Manley Village School
+    "Manley Village School": Alvanley and Manley Village School
+    "Saighton Church of England Primary School": Saighton Church of England Primary School & Pre-School
+    "St Oswald's Church of England Aided Primary School (Part 1)": St Oswald's CofE Primary School
+    "St Oswald's Church of England Aided Primary School (Part 2)": St Oswald's CofE Primary School
+  not_on_map:                # opened since the council drew its map: a circle around the homes each one serves
+    - {phase: primary, name: Kings Moat Community Primary School, centre: [53.1665, -2.9070], radius_km: 0.4}   # Sept 2026
+
 rent:
   property_types: [detached, semi-detached, terraced]
   must_have: [garden]

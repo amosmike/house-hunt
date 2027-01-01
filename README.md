@@ -16,6 +16,7 @@ Houses only (detached, semi-detached, terraced). The budget, search location, ar
 - **`data/buy.csv` and `data/rent.csv`**: every listing ever tracked, ranked, with its link, price per m², score breakdown and the reasons behind it. GitHub shows these as searchable tables.
 - **`data/land.csv`**: farms, and houses with room to grow food and keep a few hens, up to about 10 miles out. See "Farms and land" below.
 - **`data/market.csv`** and **`data/market_series.csv`**: whether conditions favour buyers, and the mortgage-rate and price history behind it.
+- **`data/schools.csv`**: every school with a catchment nearby, its results and its latest Ofsted outcome. See "Schools" below.
 - **`data/sold.csv`**: two years of actual sale prices in Chester from HM Land Registry.
 - **`data/properties.db`**: the SQLite database behind it, with price history and score history for each listing.
 - **`reports/`**: a copy of each email.
@@ -73,6 +74,18 @@ The list has its own score: land 45%, closeness to Chester 20%, condition 15%, h
 Before counting on hens or crops, check the deeds and the council: covenants can ban poultry, some farmhouses can only be lived in by farm workers, and anyone keeping even one hen has to register it.
 
 **Renting**: area 50%, rent against other homes with the same number of bedrooms 40%, parking and pets 10%.
+
+### Schools
+
+Each house for sale shows the primary and secondary whose catchments it is in, with a figure out of 10 for each and one for the pair. 7 means better results than 70% of England's primaries or secondaries. It is there to sort and compare by, and does not change the score.
+
+- **Catchments** are the council's own map, matched to the house's position. Where two overlap, both schools are shown and the better one counts, unless it is a church school, which may put churchgoers ahead of the catchment. A house within about 50 metres of a boundary says so, because Rightmove's pin is not exact.
+- **Results** are the average of the last three years from the Department for Education: pupils reaching the expected standard in reading, writing and maths at 11, and grade 5 or above in English and maths at GCSE.
+- **Ofsted** is the newest inspection, in words. It is not turned into a number, because Ofsted stopped giving schools one overall grade in 2024.
+
+Results reflect a school's intake as well as its teaching, and living in a catchment gives priority, not a place. Before relying on one, check the address with the council: catchments change, and its map lags behind. Schools it does not show yet go under `schools: not_on_map` in `config.yaml` as a rough circle; Kings Moat, opened in September 2026, is the only one so far. Houses in Wales, Wirral and Halton have no catchment here.
+
+It is all refreshed monthly into `data/schools.csv` and `data/catchments.json`; `python -m house_hunt schools` does it straight away.
 
 ### Sold prices
 
@@ -135,6 +148,7 @@ uv venv && uv pip install -r requirements.txt pytest
 .venv/bin/python -m house_hunt rescore        # re-score after editing .env, config.yaml or notes.csv
 .venv/bin/python -m house_hunt dashboard      # build reports/dashboard.html
 .venv/bin/python -m house_hunt sold           # refresh Land Registry sold prices now
+.venv/bin/python -m house_hunt schools        # refresh catchments, school results and Ofsted now
 .venv/bin/python -m house_hunt market         # refresh mortgage rates and the price index now
 .venv/bin/python -m pytest -q
 ```
