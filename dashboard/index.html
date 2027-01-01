@@ -56,6 +56,7 @@
 
   <nav class="hh-tabs" role="tablist" aria-label="Sections">
     <button class="hh-tab" role="tab" data-tab="buy" aria-selected="true" aria-controls="buy">To buy</button>
+    <button class="hh-tab" role="tab" data-tab="land" aria-selected="false" aria-controls="land">Farms and land</button>
     <button class="hh-tab" role="tab" data-tab="rent" aria-selected="false" aria-controls="rent">To rent</button>
     <button class="hh-tab" role="tab" data-tab="sold" aria-selected="false" aria-controls="sold">Sold prices</button>
     <button class="hh-tab" role="tab" data-tab="market" aria-selected="false" aria-controls="market">Good time to buy?</button>
@@ -64,7 +65,7 @@
   <section class="hh-section" id="buy" role="tabpanel">
     <div class="hh-tiles">
       <div class="hh-card" id="buy-tile-count"><div class="hh-num dash-skeleton" data-draw="buy-count" data-source="buy_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">on the market: freehold, garden, parking, within budget</div></div>
-      <div class="hh-card" id="buy-tile-sweet"><div class="hh-num dash-skeleton" data-draw="buy-sweet" data-source="buy_summary" data-field="sweet_spot" data-row="0">—</div><div class="hh-label">★ in the sweet spot: your preferred house type with at least the bedrooms you want</div></div>
+      <div class="hh-card" id="buy-tile-sweet"><div class="hh-num dash-skeleton" data-draw="buy-sweet" data-source="buy_summary" data-field="sweet_spot" data-row="0">—</div><div class="hh-label">★ in the sweet spot: a house type you prefer with at least the bedrooms you want</div></div>
       <div class="hh-card" id="buy-tile-lisa"><div class="hh-num dash-skeleton" data-draw="buy-lisa" data-source="buy_summary" data-field="under_cap" data-row="0">—</div><div class="hh-label">asking £450,000 or less, so a LISA can be used as listed</div></div>
       <div class="hh-card" id="buy-tile-price"><div class="hh-num dash-skeleton" data-draw="buy-median" data-source="buy_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median asking price</div></div>
       <div class="hh-card" id="buy-tile-sqm"><div class="hh-num dash-skeleton" data-draw="buy-sqm" data-source="buy_summary" data-field="median_per_sqm" data-row="0">—</div><div class="hh-label">median asking price per m², from the <span data-draw="buy-sized" data-source="buy_summary" data-field="with_size" data-row="0">—</span> listings that give a floor area</div></div>
@@ -78,13 +79,14 @@
 
     <div class="hh-card" id="buy-table-card">
       <h2 class="hh-h2">Every house to buy, ranked</h2>
-      <p class="hh-note">★ marks the sweet spot: your preferred house type with at least the bedrooms you want. Score out of 100: sweet spot 35%, area 19.5%, price per m² against similar homes 19.5%, how strong your hand is 16.25%, fit with the LISA cap 9.75%. "Offer" is what the tracker suggests offering, which can be under, at or over asking; the line under each house gives the reasons, then the facts behind the score. It is a rule of thumb, not a valuation.</p>
+      <p class="hh-note">★ marks the sweet spot: a house type you prefer with at least the bedrooms you want. Score out of 100: sweet spot 30%, area 16.5%, price per m² against similar homes 16.5%, condition 15%, how strong your hand is 14%, fit with the LISA cap 8%. Condition is out of 10, judged by Claude from the listing photos, and a rough cost for the work is added to the price before it is compared. A house below 5 also loses 10 points for each point under. "Offer" is what the tracker suggests offering, which can be under, at or over asking; the line under each house gives the reasons, then the facts behind the score. It is a rule of thumb, not a valuation.</p>
       <div class="hh-controls">
         <label>Area <select class="dash-select" data-draw="buy-area" aria-label="Area" data-source="buy"></select></label>
         <label>Sort by <select class="dash-select" id="buy-sort" aria-label="Sort by">
           <option value="rank">Best score</option>
           <option value="price">Lowest price</option>
           <option value="price_per_sqm">Lowest price per m²</option>
+          <option value="condition">Best condition</option>
           <option value="listed_on">Longest on the market</option>
         </select></label>
         <label><input type="checkbox" id="buy-sweet-only"> ★ Sweet spot only</label>
@@ -99,6 +101,7 @@
             <th data-field="area">Area</th>
             <th data-field="price" class="hh-r">Asking</th>
             <th data-field="offer_price" class="hh-r">Offer</th>
+            <th data-field="condition" class="hh-r">Condition</th>
             <th data-field="lisa_gap" class="hh-r">Over LISA cap</th>
             <th data-field="bedrooms" class="hh-r">Beds</th>
             <th data-field="property_type">Type</th>
@@ -110,6 +113,41 @@
       </div>
       <p class="hh-empty" id="buy-none" hidden>No houses match these filters.</p>
       <p class="hh-empty" id="buy-error" hidden>The list of houses to buy could not be loaded.</p>
+    </div>
+  </section>
+
+  <section class="hh-section" id="land" role="tabpanel" hidden>
+    <div class="hh-tiles">
+      <div class="hh-card" id="land-tile-count"><div class="hh-num dash-skeleton" data-draw="land-count" data-source="land_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">houses for sale with room to grow food and keep a few hens</div></div>
+      <div class="hh-card" id="land-tile-acre"><div class="hh-num dash-skeleton" data-draw="land-acre" data-source="land_summary" data-field="over_half_acre" data-row="0">—</div><div class="hh-label">of them state a plot of half an acre or more</div></div>
+      <div class="hh-card" id="land-tile-median"><div class="hh-num dash-skeleton" data-draw="land-median" data-source="land_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median asking price</div></div>
+      <div class="hh-card" id="land-tile-near"><div class="hh-num dash-skeleton" data-draw="land-near" data-source="land_summary" data-field="nearest_miles" data-row="0">—</div><div class="hh-label">miles from the centre of Chester to the nearest one</div></div>
+    </div>
+
+    <div class="hh-card" id="land-table-card">
+      <h2 class="hh-h2">Farms and houses with land, ranked</h2>
+      <p class="hh-note">Houses up to about 10 miles outside Chester whose listing mentions land, plus any from the main search with a clearly large garden. Land is out of 10, judged by Claude from the photos and the listing: 6 is a large garden with space for vegetable beds and a hen run, 8 is around half an acre, 10 is two acres or more. Acres are shown only where the listing states them. Score out of 100: land 45%, closeness to Chester 20%, condition 15%, house type and bedrooms 10%, fit with the LISA cap 10%. Auctions are included and labelled, with no suggested offer because the price is only a guide. Check the deeds for covenants before counting on hens: some houses, new estates especially, do not allow them.</p>
+      <div class="hh-tablewrap">
+        <table class="hh-table" data-source="land" data-row-key="id">
+          <thead><tr>
+            <th data-field="rank">#</th>
+            <th data-field="score" class="hh-r">Score</th>
+            <th data-field="address">Address</th>
+            <th data-field="miles" class="hh-r">Miles</th>
+            <th data-field="price" class="hh-r">Asking</th>
+            <th data-field="offer_price" class="hh-r">Offer</th>
+            <th data-field="land" class="hh-r">Land</th>
+            <th data-field="land_acres" class="hh-r">Acres</th>
+            <th data-field="condition" class="hh-r">Condition</th>
+            <th data-field="bedrooms" class="hh-r">Beds</th>
+            <th data-field="property_type">Type</th>
+            <th data-field="listed_on">Listed</th>
+          </tr></thead>
+          <tbody data-draw="land-rows"></tbody>
+        </table>
+      </div>
+      <p class="hh-empty" id="land-none" hidden>No houses with land have been rated yet.</p>
+      <p class="hh-empty" id="land-error" hidden>The list of houses with land could not be loaded.</p>
     </div>
   </section>
 
@@ -247,6 +285,23 @@
     },
   });
 
+  dash.calc('land_summary', {
+    title: 'Farms and land: summary',
+    description: 'Counts, median price and nearest distance across the houses with land that are still on the market.',
+    inputs: ['land'],
+    fn: (land) => {
+      const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
+      const active = land.filter((r) => r.status === 'active');
+      const miles = active.map((r) => num(r.miles)).filter((v) => v !== null);
+      return [{
+        on_market: active.length,
+        over_half_acre: active.filter((r) => num(r.land_acres) >= 0.5).length,
+        median_price: active.length ? d3.median(active.map((r) => num(r.price))) : null,
+        nearest_miles: miles.length ? d3.min(miles) : null,
+      }];
+    },
+  });
+
   dash.calc('rent_summary', {
     title: 'Houses to rent: summary',
     description: 'Counts and median rents across the houses to rent that are still on the market.',
@@ -372,6 +427,10 @@
   figure('buy-median', 'buy_summary', 'median_price', money);
   figure('buy-sqm', 'buy_summary', 'median_per_sqm', money);
   figure('buy-sized', 'buy_summary', 'with_size', count);
+  figure('land-count', 'land_summary', 'on_market', count);
+  figure('land-acre', 'land_summary', 'over_half_acre', count);
+  figure('land-median', 'land_summary', 'median_price', money);
+  figure('land-near', 'land_summary', 'nearest_miles', (v) => (v === null ? '' : d3.format('.1f')(v)));
   figure('rent-count', 'rent_summary', 'on_market', count);
   figure('rent-median', 'rent_summary', 'median_rent', money);
   figure('rent-2bed', 'rent_summary', 'median_2bed', money);
@@ -442,7 +501,8 @@
       const x = value(a), y = value(b);
       if (x === null) return 1;
       if (y === null) return -1;
-      return x < y ? -1 : x > y ? 1 : num(a.rank) - num(b.rank);
+      const order = x < y ? -1 : x > y ? 1 : 0;
+      return (key === 'condition' ? -order : order) || num(a.rank) - num(b.rank);
     });
   };
   window.hh.buyRows = buyRows;
@@ -459,10 +519,10 @@
       tr.append(
         cell(whole(r.rank)), cell(one(r.score), 'hh-r hh-score'), address, cell(r.area || ''),
         cell(money(r.price), 'hh-r'), cell(money(r.offer_price), 'hh-r hh-score'),
-        cell(num(r.lisa_gap) ? money(r.lisa_gap) : '£0', 'hh-r'),
+        cell(one(r.condition), 'hh-r'), cell(num(r.lisa_gap) ? money(r.lisa_gap) : '£0', 'hh-r'),
         cell(whole(r.bedrooms), 'hh-r'), cell(r.property_type || ''), cell(whole(r.size_sqm), 'hh-r'),
         cell(money(r.price_per_sqm), 'hh-r'));
-      return [tr, whyRow('buy', r, 11, true)];
+      return [tr, whyRow('buy', r, 12, true)];
     }));
     toggle('buy-none', status === 'ok' && rows.length === 0);
     toggle('buy-error', status === 'error');
@@ -483,6 +543,23 @@
 
   const sweetOnly = document.getElementById('buy-sweet-only');
   if (sweetOnly) sweetOnly.addEventListener('change', () => { state.sweetOnly = sweetOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); });
+
+  dash.draw('land-rows', (tbody) => {
+    const d = dash.data('land');
+    const rows = d.status === 'ok' ? active(d.data).slice().sort((a, b) => (num(a.rank) ?? 1e9) - (num(b.rank) ?? 1e9)) : [];
+    tbody.replaceChildren(...rows.flatMap((r) => {
+      const tr = document.createElement('tr');
+      tr.className = 'hh-main';
+      tr.dataset.key = r.id;
+      tr.append(cell(whole(r.rank)), cell(one(r.score), 'hh-r hh-score'), addressCell(r), cell(one(r.miles), 'hh-r'),
+        cell(money(r.price), 'hh-r'), cell(money(r.offer_price), 'hh-r hh-score'), cell(whole(r.land), 'hh-r'),
+        cell(num(r.land_acres) === null ? '' : d3.format('.2~f')(num(r.land_acres)), 'hh-r'), cell(one(r.condition), 'hh-r'),
+        cell(whole(r.bedrooms), 'hh-r'), cell(r.property_type || ''), cell(day(r.listed_on)));
+      return [tr, whyRow('land', r, 12, true)];
+    }));
+    toggle('land-none', d.status === 'ok' && rows.length === 0);
+    toggle('land-error', d.status === 'error' || d.status === 'missing');
+  });
 
   dash.draw('rent-rows', (tbody) => {
     const d = dash.data('rent');

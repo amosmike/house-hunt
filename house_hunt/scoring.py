@@ -76,22 +76,56 @@ def assign_area(address: str | None, lat: float | None, lon: float | None, areas
     return "Other", float(areas_cfg.get("default_rating", 5))
 
 
+# ---------------------------------------------------------------- condition
+
+
+UNRATED = 0.5  # what condition counts as until the photos have been rated
+
+
+def typical_sizes(pool: list[dict]) -> dict:
+    """Median floor area by bedroom count, and overall under None: for houses that list no floor area."""
+    sized = [r for r in pool if r.get("size_sqm")]
+    by_beds: dict[int | None, list[float]] = {}
+    for r in sized:
+        by_beds.setdefault(r.get("bedrooms"), []).append(r["size_sqm"])
+    sizes: dict[int | None, float] = {b: median(v) for b, v in by_beds.items() if len(v) >= MIN_COMPARABLES}
+    if sized:
+        sizes[None] = median(r["size_sqm"] for r in sized)
+    return sizes
+
+
+def repair_cost(row: dict, sizes: dict, cfg: dict) -> int | None:
+    """Roughly what it would take to bring a house up to good condition. None until it has been rated."""
+    if row.get("condition") is None:
+        return None
+    sqm = row.get("size_sqm") or sizes.get(row.get("bedrooms")) or sizes.get(None)
+    if not sqm:
+        return None
+    short = max(0.0, cfg.get("good", 8) - row["condition"])
+    return int(round(short * cfg.get("repair_per_sqm", 80) * sqm, -3))
+
+
+def all_in(row: dict) -> int:
+    """The asking price plus the work the house needs."""
+    return row["price"] + (row.get("repair_cost") or 0)
+
+
 # ---------------------------------------------------------------- value
 
 
 def build_benchmarks(pool: list[dict], channel: str) -> dict:
-    """Medians to compare against. Buy: £ per m² by area. Rent: rent by bedroom count."""
+    """Medians to compare against. Buy: £ per m² by area, work included. Rent: rent by bedroom count."""
     if channel == "buy":
         sized = [r for r in pool if r.get("price") and r.get("size_sqm")]
         by_area: dict[str, list[float]] = {}
         for r in sized:
-            by_area.setdefault(r["area"], []).append(r["price"] / r["size_sqm"])
+            by_area.setdefault(r["area"], []).append(all_in(r) / r["size_sqm"])
         by_beds: dict[int, list[float]] = {}
         for r in pool:
             if r.get("price") and r.get("bedrooms"):
-                by_beds.setdefault(r["bedrooms"], []).append(r["price"])
+                by_beds.setdefault(r["bedrooms"], []).append(all_in(r))
         return {
-            "sqm_overall": median(r["price"] / r["size_sqm"] for r in sized) if sized else None,
+            "sqm_overall": median(all_in(r) / r["size_sqm"] for r in sized) if sized else None,
             "sqm_by_area": {a: median(v) for a, v in by_area.items() if len(v) >= MIN_COMPARABLES},
             "price_by_beds": {b: median(v) for b, v in by_beds.items() if len(v) >= MIN_COMPARABLES},
         }
@@ -185,7 +219,8 @@ def negotiability(row: dict, today: date, history: list[tuple[str, int]], keywor
         score += 0.05
         down.append("probate or executor sale")
     if "needs_work" in keywords:
-        score += 0.05
+        if row.get("condition") is None:  # once rated, the work is already counted in the price
+            score += 0.05
         down.append("needs work")
     if value_ratio is not None and value_ratio > 1.15:
         score += 0.10  # the wording for this comes from the value side of the offer
@@ -226,16 +261,42 @@ def offer_line(offer: int, pct: float, down: list[str], up: list[str]) -> str:
 
 
 def preference_score(row: dict, prefer: dict) -> float:
-    """0-1: half for the preferred house type, half for having at least the bedrooms (one short gets half of that)."""
-    parts = []
-    if prefer.get("property_type"):
-        wanted, actual = prefer["property_type"].lower(), (row.get("property_type") or "").lower()
+    """0-1: half for a preferred house type (a comma-separated list), half for having at least the bedrooms (one short gets half of that)."""
+    def is_type(wanted: str, actual: str) -> bool:
         semi = "semi" in actual and "semi" not in wanted  # a semi-detached is not a detached
-        parts.append(1.0 if re.search(rf"\b{re.escape(wanted)}\b", actual) and not semi else 0.0)
+        return bool(re.search(rf"\b{re.escape(wanted)}\b", actual)) and not semi
+
+    parts = []
+    wanted = [w.strip().lower() for w in (prefer.get("property_type") or "").split(",") if w.strip()]
+    if wanted:
+        parts.append(1.0 if any(is_type(w, (row.get("property_type") or "").lower()) for w in wanted) else 0.0)
     if prefer.get("bedrooms"):
         short = max(0, prefer["bedrooms"] - (row.get("bedrooms") or 0))
         parts.append({0: 1.0, 1: 0.5}.get(short, 0.0))
     return sum(parts) / len(parts) if parts else 0.5  # no preference: the same for every house
+
+
+def lisa_fit(price: int, cap: int) -> tuple[float, int]:
+    """(0-1, pounds over the cap): full marks at or under it, falling to nothing at 10% over."""
+    gap = max(0, price - cap)
+    return (1.0 if gap == 0 else 0.8 * clamp(1 - gap / price / 0.10)), gap
+
+
+def penalties(row: dict, keywords: set[str]) -> tuple[int, list[str]]:
+    """Points off for things that matter whatever else the house has going for it."""
+    points, facts = 0, []
+    if not row.get("tenure"):
+        facts.append("Tenure not stated: check it is freehold")
+    elif row["tenure"].upper() != "FREEHOLD":
+        points += 5
+        facts.append(row["tenure"].replace("_", " ").capitalize())
+    if row.get("flooded"):
+        points += 5
+        facts.append("Flooded in the last five years")
+    if "cash_only" in keywords:
+        points += 30
+        facts.append("Cash buyers only")
+    return points, facts
 
 
 def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tuple[str, int]],
@@ -246,6 +307,15 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
     price = row["price"]
     facts: list[str] = []
 
+    repair = row.get("repair_cost") or 0
+    worked = f", with about £{repair:,} of work added" if repair else ""
+    if row.get("condition") is not None:
+        facts.append(f"Condition {row['condition']:g}/10 from the photos: {(row.get('condition_why') or '').rstrip('.')}")
+    elif weights.get("condition"):
+        facts.append("Condition not rated yet")
+    if row.get("epc_rating"):
+        facts.append(f"Energy rating {row['epc_rating']}")
+
     ppsqm = benchmark = ratio = None
     confidence = 1.0
     compared_to = "similar homes"
@@ -254,15 +324,15 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
         benchmark = bench["sqm_by_area"].get(row["area"]) or bench["sqm_overall"]
         scope = row["area"] if row["area"] in bench["sqm_by_area"] else "Chester"
         if benchmark:
-            ratio = ppsqm / benchmark
-            facts.append(f"£{ppsqm:,.0f} per m², {versus(ratio)} the {scope} median (£{benchmark:,.0f})")
+            ratio = all_in(row) / row["size_sqm"] / benchmark
+            facts.append(f"£{ppsqm:,.0f} per m²{worked}, {versus(ratio)} the {scope} median (£{benchmark:,.0f})")
     else:
         benchmark = bench["price_by_beds"].get(row.get("bedrooms"))
         confidence = 0.6  # price per bedroom is a much rougher guide
         compared_to = f"other {row.get('bedrooms')}-beds"
         if benchmark:
-            ratio = price / benchmark
-            facts.append(f"No floor area listed; {versus(ratio)} the median "
+            ratio = all_in(row) / benchmark
+            facts.append(f"No floor area listed{worked}; {versus(ratio)} the median "
                          f"{row['bedrooms']}-bed (£{benchmark:,.0f})")
         else:
             facts.append("No floor area listed")
@@ -283,33 +353,29 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
 
     if capped:
         down.append(f"held at the £{cap:,} LISA cap")
-    gap = max(0, price - cap)
-    if gap == 0:
-        lisa = 1.0
-    else:
+    lisa, gap = lisa_fit(price, cap)
+    if gap:
         needed = gap / price
-        lisa = 0.8 * clamp(1 - needed / 0.10)
         if offer <= cap:
             facts.append(f"Asking is £{gap:,} over the £{cap:,} LISA cap; the offer is at or under it")
         else:
             facts.append(f"£{gap:,} ({needed:.1%}) over the £{cap:,} LISA cap: a stretch")
     why = offer_line(offer, offer_pct, down, up)
     preference = preference_score(row, cfg.get("prefer") or {})
+    condition = row["condition"] / 10 if row.get("condition") is not None else UNRATED
 
     total = 100 * (weights["area"] * row["area_rating"] / 10 + weights["value"] * value
                    + weights["negotiability"] * leverage + weights["lisa"] * lisa
-                   + weights.get("preference", 0) * preference)
-    if not row.get("tenure"):
-        facts.append("Tenure not stated: check it is freehold")
-    elif row["tenure"].upper() != "FREEHOLD":
-        total -= 5
-        facts.append(row["tenure"].replace("_", " ").capitalize())
-    if row.get("flooded"):
-        total -= 5
-        facts.append("Flooded in the last five years")
-    if "cash_only" in keywords:
-        total -= 30
-        facts.append("Cash buyers only")
+                   + weights.get("preference", 0) * preference + weights.get("condition", 0) * condition)
+    points, warnings = penalties(row, keywords)
+    total -= points
+    facts += warnings
+    rules = cfg.get("condition") or {}
+    below = rules.get("run_down", 5) - row["condition"] if row.get("condition") is not None else 0
+    if below > 0:  # otherwise a good area, type and price can carry a wreck to the top
+        lost = below * rules.get("run_down_points", 10)
+        total -= lost
+        facts.append(f"Run down: {lost:.0f} points off")
 
     return {
         "area": row["area"],
@@ -319,6 +385,8 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
         "score_negotiability": round(leverage, 3),
         "score_lisa": round(lisa, 3),
         "score_preference": round(preference, 3),
+        "score_condition": round(condition, 3) if row.get("condition") is not None else None,
+        "repair_cost": row.get("repair_cost"),
         "price_per_sqm": round(ppsqm) if ppsqm else None,
         "benchmark": round(benchmark) if benchmark else None,
         "value_vs_benchmark": round(ratio - 1, 3) if ratio else None,
@@ -328,6 +396,63 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
         "lisa_gap": gap,
         "signals": json.dumps([why, *facts]),
         **sold_columns,
+    }
+
+
+# ---------------------------------------------------------------- farms and land
+
+
+def score_land(row: dict, cfg: dict, buy_cfg: dict, today: date, history: list[tuple[str, int]]) -> dict:
+    """Rate a house for the farms and land list. Its price is not compared with others: land makes each one different."""
+    weights = cfg["weights"]
+    cap = buy_cfg.get("lisa_price_cap", 450000)
+    keywords = find_keywords(*listing_text(row))
+    price = row["price"]
+
+    acres = f"{row['land_acres']:.2g} acres. " if row.get("land_acres") else ""
+    facts = [f"Land {row['land']:g}/10: {acres}{(row.get('land_why') or '').rstrip('.')}"]
+    miles = closeness = None
+    if row.get("lat") is not None and row.get("lon") is not None:
+        miles = round(_km(row["lat"], row["lon"], *cfg["centre"]) / 1.609, 1)
+        closeness = clamp(1 - miles / cfg.get("far_miles", 15))
+        facts.append(f"{miles:g} miles from the centre of Chester")
+    if row.get("condition") is not None:
+        facts.append(f"Condition {row['condition']:g}/10 from the photos: {(row.get('condition_why') or '').rstrip('.')}")
+    if row.get("repair_cost"):
+        facts.append(f"About £{row['repair_cost']:,} of work")
+    if row.get("epc_rating"):
+        facts.append(f"Energy rating {row['epc_rating']}")
+
+    # Work is not counted in a price comparison here, so wording like "needs modernising" still gives leverage.
+    leverage, down, up, leverage_facts = negotiability({**row, "condition": None}, today, history, keywords, None)
+    offer, offer_pct, _, capped = recommend_offer(price, None, 1.0, leverage, buy_cfg)
+    typical = buy_cfg.get("typical_discount", 0.035)
+    down.insert(0, buy_cfg.get("typical_source") or f"homes typically go about {typical:.1%} under asking")
+    if capped:
+        down.append(f"held at the £{cap:,} LISA cap")
+    lisa, gap = lisa_fit(price, cap)
+    if gap:
+        facts.append(f"Asking is £{gap:,} over the £{cap:,} LISA cap")
+    points, warnings = penalties(row, keywords)
+    why = offer_line(offer, offer_pct, down, up)
+    if row.get("auction"):  # the asking price is only a guide, so an offer under it would mislead
+        offer = offer_pct = None
+        why = ("For sale by auction: the price is a guide and it may sell for more. Read the legal pack and have the "
+               "money arranged before bidding.")
+
+    condition = row["condition"] / 10 if row.get("condition") is not None else UNRATED
+    preference = preference_score(row, buy_cfg.get("prefer") or {})
+    total = 100 * (weights["land"] * row["land"] / 10 + weights["closeness"] * (0.5 if closeness is None else closeness)
+                   + weights["condition"] * condition + weights["preference"] * preference
+                   + weights["lisa"] * lisa) - points
+    return {
+        "land_score": round(clamp(total, 0, 100), 1), "miles": miles,
+        "land_signals": json.dumps([why, *facts, *leverage_facts, *warnings]),
+        "offer_price": offer, "offer_vs_asking": None if offer_pct is None else round(offer_pct, 4),
+        "offer_why": why, "lisa_gap": gap,
+        "score_condition": round(condition, 3) if row.get("condition") is not None else None,
+        "score_preference": round(preference, 3), "score_lisa": round(lisa, 3), "repair_cost": row.get("repair_cost"),
+        "price_per_sqm": round(price / row["size_sqm"]) if row.get("size_sqm") else None, "area": row.get("area"),
     }
 
 

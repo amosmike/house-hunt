@@ -1,10 +1,10 @@
-"""python -m house_hunt scrape | email | rescore"""
+"""python -m house_hunt scrape | condition | rescore | email | dashboard"""
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 
-from . import dashboard, db, market, pipeline, report, settings, sold
+from . import condition, dashboard, db, market, pipeline, report, settings, sold
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -19,6 +19,11 @@ def main() -> None:
     p_scrape.add_argument("--max-details", type=int, default=None,
                           help="cap on property pages fetched per channel (the rest wait for the next run)")
     sub.add_parser("rescore", help="re-score and re-export without fetching (after editing .env, config.yaml or notes.csv)")
+    p_condition = sub.add_parser("condition", help="rate the condition and land of houses for sale from their photos with Claude, then re-score")
+    p_condition.add_argument("--limit", type=int, default=None, help="rate at most this many, best ranked first")
+    p_condition.add_argument("--only", choices=("buy", "land"), help="just one of the two searches")
+    p_condition.add_argument("--dry-run", action="store_true", help="say what would be rated, without calling Claude")
+    p_condition.add_argument("--redo", action="store_true", help="rate again even if the photos have not changed")
     sub.add_parser("sold", help="refresh Land Registry sold prices now, then re-score")
     sub.add_parser("market", help="refresh mortgage rates and the house price index now, then re-score")
     sub.add_parser("dashboard", help="build reports/dashboard.html, a self-contained page of the latest data")
@@ -30,7 +35,7 @@ def main() -> None:
         cfg = settings.load(args.config, args.env)
     except settings.SettingsError as error:
         raise SystemExit(str(error)) from None
-    for channel in pipeline.CHANNELS:
+    for channel in (*pipeline.CHANNELS, "land"):
         total = sum(cfg[channel]["weights"].values())
         if abs(total - 1) > 0.001:
             parser.error(f"{channel} weights add up to {total:g}, not 1")
@@ -41,9 +46,16 @@ def main() -> None:
         return
     conn = db.connect(args.db)
 
-    if args.command in ("scrape", "rescore", "sold", "market"):
+    if args.command == "condition" and args.dry_run:
+        todo = condition.to_rate(conn, args.redo, args.only)
+        print(f"{len(todo)} houses to rate; this run would do {len(todo[:args.limit])}, one Claude call each")
+        return
+
+    if args.command in ("scrape", "condition", "rescore", "sold", "market"):
         if args.command == "scrape":
             pipeline.scrape(conn, cfg, today, args.max_details)
+        elif args.command == "condition":
+            print(f"[condition] {condition.rate(conn, cfg, today.isoformat(), args.limit, args.redo, args.only)}")
         elif args.command == "sold":
             print(f"Loaded {sold.refresh(conn, cfg, today, force=True)} Land Registry sales")
             print(f"Matched {sold.match_sales(conn, today)} tracked houses to their sale")
@@ -51,10 +63,11 @@ def main() -> None:
             print(f"Loaded {market.refresh(conn, cfg, today, force=True)} rate and price-index points")
         pipeline.rescore(conn, cfg, today, notes)
         report.export_csv(conn, notes, args.db.parent)
+        report.export_land_csv(conn, notes, cfg["land"]["min_score"], args.db.parent)
         report.export_sold_csv(conn, sold.load_sales(conn, cfg), args.db.parent)
         assessment = market.assess(conn, cfg, today)
         report.export_market_csv(conn, assessment, args.db.parent)
-        print(f"Wrote buy.csv, rent.csv, sold.csv, market.csv and market_series.csv to {args.db.parent}")
+        print(f"Wrote buy.csv, rent.csv, land.csv, sold.csv, market.csv and market_series.csv to {args.db.parent}")
         print(f"Market: {assessment['verdict']} ({assessment['for_buyers']} good for buyers, "
               f"{assessment['for_sellers']} bad, {assessment['neutral']} neutral)")
     else:

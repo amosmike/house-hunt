@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from house_hunt import dashboard, db, market, pipeline, rightmove, scoring, settings, sold
+from house_hunt import condition, dashboard, db, market, pipeline, report, rightmove, scoring, settings, sold
 
 TODAY = date(2026, 12, 29)
 AREAS = {
@@ -492,3 +492,258 @@ def test_sweet_spot_leads_but_a_weak_match_does_not():
     good_semi = score(property_type="Semi-Detached", price=340000)
     assert score(property_type="Detached") > good_semi             # a level match beats a cheaper semi
     assert score(property_type="Detached", price=495000, area_rating=3) < good_semi
+
+
+# ---------------------------------------------------------------- condition
+
+
+REPAIR = {"good": 8, "repair_per_sqm": 80}
+PHOTOS = [f"https://media.rightmove.co.uk/{n}.jpeg" for n in range(4)]
+ANSWER = {"kitchen": 2, "bathroom": 4, "decor": 2, "exterior": 4, "why": "Old kitchen.\n Stained carpets.", "epc": "E",
+          "land": 4, "acres": None, "land_why": "An ordinary garden."}
+
+
+def test_detail_keeps_the_photos_plans_chart_and_whole_description():
+    detail = rightmove.parse_detail({"propertyData": {
+        "images": [{"url": "full.jpg", "resizedImageUrls": {"size656x437": "mid.jpg"}}, {"url": "only.jpg"}],
+        "floorplans": [{"url": "plan.jpg"}], "epcGraphs": [{"url": "epc.png"}], "text": {"description": "x" * 5000}}})
+    assert json.loads(detail["photo_urls"]) == ["mid.jpg", "only.jpg"]
+    assert json.loads(detail["floorplan_urls"]) == ["plan.jpg"] and detail["epc_url"] == "epc.png"
+    assert len(detail["description"]) == 5000
+    bare = rightmove.parse_detail({"propertyData": {}})
+    assert bare["photo_urls"] == "[]" and bare["epc_url"] is None
+
+
+def test_overall_condition_is_worked_out_from_the_parts_on_show():
+    assert condition.overall({"kitchen": 10, "bathroom": 10, "decor": 10, "exterior": 10}) == 10
+    assert condition.overall(ANSWER) == 2.9
+    assert condition.overall({"kitchen": 4, "bathroom": None, "decor": 8, "exterior": None}) == 5.8
+    assert condition.overall({"kitchen": None, "bathroom": None, "decor": None, "exterior": 9}) is None
+
+
+@pytest.mark.parametrize("bad", [None, "text", {**ANSWER, "kitchen": 11}, {**ANSWER, "decor": "good"}, {**ANSWER, "decor": True}])
+def test_a_malformed_rating_is_refused(bad):
+    with pytest.raises(condition.RatingError):
+        condition.check(bad)
+
+
+def test_photo_key_follows_the_photos_not_their_order():
+    assert condition.photo_key(PHOTOS) == condition.photo_key(PHOTOS[::-1]) != condition.photo_key(PHOTOS[:3])
+
+
+def test_images_only_come_from_rightmoves_photo_server(monkeypatch):
+    monkeypatch.setattr(condition.requests, "get", lambda *a, **k: pytest.fail("fetched"))
+    for url in ("http://media.rightmove.co.uk/a.jpg", "https://media.rightmove.co.uk.evil.example/a.jpg", "file:///etc/hosts"):
+        assert condition.fetch_image(url) is None
+
+
+def test_claude_output_is_read_and_limits_stop_the_run():
+    line = lambda **e: json.dumps({"type": "result", **e})
+    assert condition.parse_stream("noise\n" + line(structured_output=ANSWER, total_cost_usd=0.02)) == (ANSWER, 0.02)
+    with pytest.raises(condition.StopRating):
+        condition.parse_stream(line(is_error=True, result="Claude usage limit reached"))
+    with pytest.raises(condition.RatingError):
+        condition.parse_stream(line(is_error=True, result="something else"))
+
+
+def test_repair_cost_needs_a_rating_and_a_size():
+    sizes = {3: 90, None: 110}
+    assert scoring.repair_cost(buy_row(condition=3), sizes, REPAIR) == 40000
+    assert scoring.repair_cost(buy_row(condition=3, size_sqm=None), sizes, REPAIR) == 36000
+    assert scoring.repair_cost(buy_row(condition=9), sizes, REPAIR) == 0
+    assert scoring.repair_cost(buy_row(), sizes, REPAIR) is None
+    assert scoring.repair_cost(buy_row(condition=3, size_sqm=None), {}, REPAIR) is None
+
+
+def test_a_run_down_house_loses_its_price_advantage():
+    cfg = {**BUY_CFG, "weights": {"area": 0.25, "value": 0.25, "negotiability": 0.2, "lisa": 0.15, "condition": 0.15}}
+    def score(rating, **over):
+        row = buy_row(price=340000, condition=rating, condition_why="Seen in photos.", **over)
+        row["repair_cost"] = scoring.repair_cost(row, {}, REPAIR)
+        return scoring.score_buy(row, BENCH, cfg, TODAY, [])
+    good, unrated, wreck = score(8), score(None), score(2, description="In need of modernisation")
+    assert good["score"] > unrated["score"] > wreck["score"]
+    assert wreck["score_value"] < good["score_value"] and wreck["offer_price"] < good["offer_price"]
+    assert wreck["price_per_sqm"] == good["price_per_sqm"] == 3400        # the asking figure stays as listed
+    assert wreck["score_negotiability"] == good["score_negotiability"]    # the work is not counted twice
+    assert "Condition 2/10 from the photos: Seen in photos;" in "; ".join(json.loads(wreck["signals"]))
+    assert "about £48,000 of work added" in wreck["signals"].encode().decode("unicode_escape")
+    assert "Condition not rated yet" in unrated["signals"] and unrated["score_condition"] is None
+
+
+def _rated_db(tmp_path, n=3):
+    conn = db.connect(tmp_path / "t.db")
+    for i in range(1, n + 1):
+        db.upsert_from_search(conn, _item(id=i), "2026-12-29")
+        conn.execute("UPDATE listings SET photo_urls = ?, rank = ? WHERE id = ?", (json.dumps(PHOTOS), i, i))
+    return conn
+
+
+def _image(url):
+    return {"type": "image", "source": {"url": url}}
+
+
+def test_each_house_is_rated_once_until_its_photos_change(tmp_path):
+    conn = _rated_db(tmp_path)
+    run = lambda **k: condition.rate(conn, {}, "2026-12-29", ask=lambda content, model: (ANSWER, 0.01), fetch=_image, **k)
+    assert run(limit=2)["rated"] == 2
+    assert [r["id"] for r in condition.to_rate(conn)] == [3]   # best ranked went first
+    assert run()["rated"] == 1 and run()["to_rate"] == 0
+    row = conn.execute("SELECT * FROM listings WHERE id = 1").fetchone()
+    assert row["condition"] == 2.9 and row["epc_rating"] == "E" and row["condition_why"] == "Old kitchen. Stained carpets."
+    conn.execute("UPDATE listings SET photo_urls = ? WHERE id = 2", (json.dumps(PHOTOS[:2]),))
+    assert [r["id"] for r in condition.to_rate(conn)] == [2]
+
+
+def test_one_bad_answer_is_retried_and_a_failure_does_not_stop_the_rest(tmp_path):
+    conn = _rated_db(tmp_path, 2)
+    calls = []
+    def ask(content, model):
+        calls.append(1)
+        return (None if len(calls) in (1, 3, 4) else ANSWER), 0.01
+    out = condition.rate(conn, {"condition": {"parallel": 1}}, "2026-12-29", ask=ask, fetch=_image)
+    assert out["rated"] == 1 and out["failed"] == 1 and len(calls) == 4
+
+
+def test_a_usage_limit_stops_the_run_and_leaves_houses_unrated(tmp_path):
+    conn = _rated_db(tmp_path)
+    def ask(content, model):
+        raise condition.StopRating("usage limit")
+    out = condition.rate(conn, {"condition": {"parallel": 1}}, "2026-12-29", ask=ask, fetch=_image)
+    assert out["rated"] == 0 and out["stopped"] and len(condition.to_rate(conn)) == 3
+
+
+def test_a_house_whose_photos_mostly_fail_is_not_rated():
+    row = {"photo_urls": json.dumps(PHOTOS)}
+    with pytest.raises(condition.RatingError):
+        condition.build_message(row, lambda url: _image(url) if url == PHOTOS[0] else None)
+
+
+# ---------------------------------------------------------------- semi-detached and land
+
+
+def test_several_preferred_types_count_the_same():
+    prefer = {"property_type": "detached, semi-detached", "bedrooms": 3}
+    score = lambda kind: scoring.preference_score({"property_type": kind, "bedrooms": 3}, prefer)
+    assert score("Detached") == score("Semi-Detached") == score("Link Detached House") == 1.0
+    assert score("Terraced") == score(None) == 0.5
+    assert scoring.preference_score({"property_type": "Detached", "bedrooms": 3}, {"property_type": "semi-detached"}) == 0.0
+
+
+LAND_CFG = {"radius_miles": 10, "keywords": ["acre", "paddock"], "min_score": 6, "centre": [53.19, -2.89], "far_miles": 15,
+            "weights": {"land": 0.45, "closeness": 0.2, "condition": 0.15, "preference": 0.1, "lisa": 0.1}}
+LAND_ANSWER = {**ANSWER, "land": 8, "acres": 1.2, "land_why": "A paddock and orchard."}
+
+
+class FakeSearch:
+    """Serves keyword results: {word: [pages of (id, matched)]}."""
+    def __init__(self, pages):
+        self.pages, self.calls = pages, []
+
+    def get(self, url, params=None):
+        self.calls.append((params["keywords"], params["index"]))
+        assert params["sortType"] == 18 and params["radius"] == 10
+        page = self.pages.get(params["keywords"], [])[params["index"] // 24:][:1]
+        props = [{"id": i, "bedrooms": 3, "keywordMatchType": "full" if hit else "no_match"} for i, hit in (page or [[]])[0]]
+        body = {"props": {"pageProps": {"searchResults": {"properties": props}}}}
+        return f'<script id="__NEXT_DATA__" type="application/json">{json.dumps(body)}</script>'
+
+
+def test_keyword_search_keeps_matches_and_stops_after_the_last():
+    client = FakeSearch({"acre": [[(9, False), (1, True), (2, True)], [(2, True), (8, False)], [(7, True)]],
+                         "paddock": [[(2, True), (8, False)]]})
+    found = rightmove.fetch_keywords(client, {"identifier": "X", "radius_miles": 10}, {**LAND_CFG, "max_price": 1})
+    assert {r["id"]: r["land_words"] for r in found} == {1: ["acre"], 2: ["acre", "paddock"]}
+    assert client.calls == [("acre", 0), ("acre", 24), ("paddock", 0)]
+
+
+def test_land_search_leaves_tracked_houses_alone_and_never_reads_silence_as_sold(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    db.upsert_from_search(conn, _item(id=1), "2026-12-29")
+    cfg = {"location": {"identifier": "X", "radius_miles": 0}, "buy": {**BUY_CFG, "max_price": 500000}, "land": LAND_CFG}
+    found, expected = pipeline.search(conn, FakeSearch({"acre": [[(1, True), (2, True)]]}), "land", cfg)
+    assert [r["id"] for r in found] == [2] and len(found) >= 0.8 * expected
+    found, expected = pipeline.search(conn, FakeSearch({}), "land", cfg)
+    assert found == [] and not len(found) >= 0.8 * expected
+
+
+def test_bare_plots_are_not_houses():
+    assert not pipeline.keep(_item(property_type="Plot"), {"max_price": 10**6})
+    assert pipeline.keep(_item(property_type="Farm House"), {"max_price": 10**6})
+
+
+def test_land_answer_is_checked():
+    out = condition.check(LAND_ANSWER)
+    assert (out["land"], out["acres"], out["land_why"]) == (8, 1.2, "A paddock and orchard.")
+    assert condition.check({**LAND_ANSWER, "acres": 0})["acres"] is None
+    with pytest.raises(condition.RatingError):
+        condition.check({**LAND_ANSWER, "land": 12})
+
+
+def test_a_wreck_cannot_ride_its_area_and_type_to_the_top():
+    root = settings.Path(__file__).parent.parent
+    config = settings.yaml.safe_load((root / "config.yaml").read_text())
+    cfg = {**config["buy"], "condition": config["condition"], "prefer": {"property_type": "detached,semi-detached", "bedrooms": 3}}
+    def score(rating, **over):
+        row = buy_row(property_type="Semi-Detached", condition=rating, **over)
+        row["repair_cost"] = scoring.repair_cost(row, {}, config["condition"])
+        return scoring.score_buy(row, BENCH, cfg, TODAY, [])
+    assert score(3.9, price=300000)["score"] < score(6.5, price=380000, area_rating=7)["score"]
+    assert "Run down: 11 points off" in score(3.9)["signals"]
+    assert "Run down" not in score(5)["signals"] + score(None)["signals"]
+
+
+@pytest.mark.parametrize("land,acres,expected", [
+    (10, 0.61, 8), (9, 0.36, 7), (6, 0.10, 5), (10, 2, 10), (4, 5, 4), (9, None, 9), (None, 1, None), (10, 0.01, 4)])
+def test_a_stated_acreage_caps_the_land_score(land, acres, expected):
+    assert condition.cap_land(land, acres) == expected
+
+
+def _land_row(**over):
+    return buy_row(land=8, land_acres=1.2, land_why="A paddock.", lat=53.19, lon=-2.89, condition=6, **over)
+
+
+def test_land_score_rewards_land_and_closeness():
+    score = lambda **over: scoring.score_land({**_land_row(), **over}, LAND_CFG, BUY_CFG, TODAY, [])
+    base = score()
+    assert base["miles"] == 0 and base["land_score"] == pytest.approx(100 * (.45 * .8 + .2 + .15 * .6 + .1 * .5 + .1), abs=0.1)
+    assert score(land=10)["land_score"] > base["land_score"] > score(lat=53.30)["land_score"]
+    assert score(description="Cash buyers only")["land_score"] == pytest.approx(base["land_score"] - 30, abs=0.1)
+    assert json.loads(base["land_signals"])[0] == base["offer_why"] and "1.2 acres" in base["land_signals"]
+    assert score(lat=None)["miles"] is None
+
+
+def test_auctions_join_the_land_list_labelled_and_without_an_offer(tmp_path):
+    root = settings.Path(__file__).parent.parent
+    config = settings.yaml.safe_load((root / "config.yaml").read_text())
+    config["buy"]["max_price"] = 500000
+    lot = _item(id=1, channel="land", auction=True)
+    assert pipeline.keep(lot, pipeline.land_config(config)) and not pipeline.keep(lot, config["buy"])
+    conn = db.connect(tmp_path / "t.db")
+    db.upsert_from_search(conn, lot, "2026-12-29")
+    assert conn.execute("SELECT auction FROM listings").fetchone()[0] == 1
+    out = scoring.score_land({**_land_row(), "auction": 1}, LAND_CFG, BUY_CFG, TODAY, [])
+    assert out["offer_price"] is None and json.loads(out["land_signals"])[0].startswith("For sale by auction")
+
+
+def test_land_list_takes_rated_houses_from_both_searches(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    for i, channel in ((1, "buy"), (2, "land"), (3, "land"), (4, "land"), (5, "land")):
+        db.upsert_from_search(conn, _item(id=i, channel=channel, lat=53.19, lon=-2.89), "2026-12-29")
+    conn.executemany("UPDATE listings SET land = ? WHERE id = ?", [(7, 1), (9, 2), (3, 3), (8, 5)])   # 4 is not rated
+    cfg = {"areas": AREAS, "buy": BUY_CFG, "rent": RENT_CFG, "land": LAND_CFG}
+    pipeline.rescore(conn, cfg, TODAY, {5: {"status": "rejected"}})
+    rows = {r["id"]: r for r in report.load_land(conn, {}, 6)}
+    assert {i: r["rank"] for i, r in rows.items()} == {2: 1, 1: 2, 5: None}
+    main = conn.execute("SELECT * FROM listings WHERE id = 1").fetchone()
+    assert main["rank"] == 1 and json.loads(main["land_signals"])[0] == main["offer_why"]   # one house, one offer
+    assert conn.execute("SELECT rank FROM listings WHERE id = 2").fetchone()[0] is None       # not in the main ranking
+    report.export_land_csv(conn, {}, 6, tmp_path)
+    assert (tmp_path / "land.csv").read_text().count("\n") == 4
+
+
+def test_dashboard_builds_before_there_is_any_land_data(tmp_path):
+    for name in dashboard.DATASETS:
+        if name != "land":
+            (tmp_path / f"{name}.csv").write_text("id,address\n")
+    assert '"land": ""' in dashboard.build(tmp_path, tmp_path / "d.html", TODAY).read_text()

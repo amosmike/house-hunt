@@ -4,6 +4,11 @@
     "file": "data/buy.csv",
     "description": "Freehold houses in Chester within budget, with a garden and parking, scraped from Rightmove and scored by the house-hunt tracker, with a suggested offer for each."
   },
+  "land": {
+    "title": "Farms and houses with land",
+    "file": "data/land.csv",
+    "description": "Freehold houses for sale in and around Chester with room to grow food and keep a few hens, rated by Claude from the listing photos and text."
+  },
   "rent": {
     "title": "Houses to rent on Rightmove",
     "file": "data/rent.csv",

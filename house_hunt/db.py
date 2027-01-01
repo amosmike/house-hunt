@@ -8,7 +8,7 @@ from pathlib import Path
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS listings (
     id                  INTEGER PRIMARY KEY,   -- Rightmove property id
-    channel             TEXT NOT NULL,         -- buy | rent
+    channel             TEXT NOT NULL,         -- buy | rent | land (further out, found by a land keyword)
     url                 TEXT NOT NULL,
     address             TEXT,
     postcode            TEXT,
@@ -131,6 +131,26 @@ CREATE TABLE IF NOT EXISTS runs (
 # Columns added after the first release: connect() adds any that an older database lacks.
 ADDED_COLUMNS = {
     "score_preference": "REAL",
+    "photo_urls": "TEXT",            # JSON list
+    "floorplan_urls": "TEXT",        # JSON list
+    "epc_url": "TEXT",               # the energy chart, an image
+    "epc_rating": "TEXT",            # A-G, read off that chart
+    "condition": "REAL",             # 0-10 from the photos
+    "condition_parts": "TEXT",       # JSON: kitchen, bathroom, decor, exterior
+    "condition_why": "TEXT",
+    "condition_key": "TEXT",         # which set of photos was rated
+    "condition_on": "TEXT",
+    "score_condition": "REAL",
+    "auction": "INTEGER",
+    "land_words": "TEXT",            # JSON list: the keywords that found it
+    "land": "REAL",                  # 0-10: room to grow food and keep a few hens
+    "land_acres": "REAL",            # the plot, when the listing says
+    "land_why": "TEXT",
+    "miles": "REAL",                 # from the centre of Chester, in a straight line
+    "land_score": "REAL",            # 0-100, for the farms and land list
+    "land_rank": "INTEGER",
+    "land_signals": "TEXT",          # JSON list
+    "repair_cost": "INTEGER",        # rough pounds to bring it up to good condition
     "street_sales": "INTEGER",       # sales on the same street in the sold-price window
     "street_median": "INTEGER",
     "area_sold_median": "INTEGER",   # median sold price, same area and house type
@@ -153,13 +173,18 @@ SEARCH_FIELDS = [
 DETAIL_FIELDS = [
     "postcode", "council_tax_band", "description", "has_parking", "flooded",
     "station", "station_miles", "furnish_type", "deposit",
+    "photo_urls", "floorplan_urls", "epc_url",
 ]
 SCORE_FIELDS = [
     "area", "score", "score_area", "score_value", "score_negotiability", "score_lisa", "score_preference",
+    "score_condition", "repair_cost",
     "score_extras", "price_per_sqm", "benchmark", "value_vs_benchmark", "offer_price",
     "offer_vs_asking", "offer_why", "lisa_gap", "signals", "rank",
     "street_sales", "street_median", "area_sold_median", "area_sold_n",
 ]
+
+
+LAND_FIELDS = ["miles", "land_score", "land_rank", "land_signals"]
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
@@ -179,6 +204,14 @@ def connect(path: str | Path) -> sqlite3.Connection:
 
 def upsert_from_search(conn: sqlite3.Connection, item: dict, today: str) -> str:
     """Store one search result. Returns new | price_change | relisted | seen."""
+    event = _upsert(conn, item, today)
+    conn.execute("UPDATE listings SET auction = ? WHERE id = ?", (1 if item.get("auction") else 0, item["id"]))
+    if item.get("land_words") is not None:
+        conn.execute("UPDATE listings SET land_words = ? WHERE id = ?", (json.dumps(item["land_words"]), item["id"]))
+    return event
+
+
+def _upsert(conn: sqlite3.Connection, item: dict, today: str) -> str:
     row = conn.execute("SELECT price, status FROM listings WHERE id = ?", (item["id"],)).fetchone()
     features = json.dumps(item["key_features"])
     if row is None:
@@ -242,6 +275,11 @@ def save_scores(conn: sqlite3.Connection, listing_id: int, scores: dict) -> None
         f"UPDATE listings SET {', '.join(f'{f} = ?' for f in SCORE_FIELDS)} WHERE id = ?",
         [*(scores.get(f) for f in SCORE_FIELDS), listing_id],
     )
+
+
+def save_land(conn: sqlite3.Connection, listing_id: int, scores: dict) -> None:
+    conn.execute(f"UPDATE listings SET {', '.join(f'{f} = ?' for f in LAND_FIELDS)} WHERE id = ?",
+                 [*(scores.get(f) for f in LAND_FIELDS), listing_id])
 
 
 def price_changes(conn: sqlite3.Connection) -> dict[int, list[tuple[str, int]]]:

@@ -16,14 +16,24 @@ CSV_COLUMNS = [
     "id", "rank", "score", "status", "my_status", "address", "area", "postcode", "price", "price_qualifier",
     "bedrooms", "bathrooms", "property_type", "size_sqm", "price_per_sqm", "value_vs_benchmark",
     "offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_area", "score_value", "score_negotiability",
-    "score_lisa", "score_preference", "score_extras", "tenure", "council_tax_band", "listed_on", "first_seen", "last_seen",
+    "score_lisa", "score_preference", "score_condition", "condition", "condition_why", "repair_cost", "epc_rating",
+    "score_extras", "tenure", "council_tax_band", "listed_on", "first_seen", "last_seen",
     "removed_on", "removed_reason", "first_price", "street_sales", "street_median", "area_sold_median",
     "sold_price", "sold_on", "sold_match", "signals", "my_note", "agent", "url",
 ]
 RENT_SKIP = {"offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_negotiability", "score_lisa", "score_preference",
-             "tenure",
+             "score_condition", "condition", "condition_why", "repair_cost", "epc_rating", "tenure",
              "street_sales", "street_median", "area_sold_median", "sold_price", "sold_on", "sold_match"}
 BUY_SKIP = {"score_extras"}
+
+
+LAND_COLUMNS = [
+    "id", "rank", "score", "status", "my_status", "address", "area", "miles", "postcode", "price", "price_qualifier",
+    "bedrooms", "bathrooms", "property_type", "size_sqm", "land", "land_acres", "land_why", "condition",
+    "condition_why", "repair_cost", "epc_rating", "offer_price", "offer_vs_asking", "offer_why", "lisa_gap",
+    "score_preference", "tenure", "listed_on", "first_seen", "last_seen", "removed_on", "removed_reason",
+    "first_price", "signals", "my_note", "agent", "url",
+]
 
 
 def _first_prices(conn: sqlite3.Connection) -> dict[int, int]:
@@ -34,11 +44,23 @@ def _first_prices(conn: sqlite3.Connection) -> dict[int, int]:
 
 def load(conn: sqlite3.Connection, channel: str, notes: dict[int, dict]) -> list[dict]:
     """Every tracked listing for a channel: active ones by rank, then the ones that have gone."""
+    return _with_notes(conn, notes, conn.execute(
+        "SELECT * FROM listings WHERE channel = ? AND excluded IS NULL "
+        "ORDER BY status, rank IS NULL, rank, score DESC", (channel,)))
+
+
+def load_land(conn: sqlite3.Connection, notes: dict[int, dict], min_score: float) -> list[dict]:
+    """The farms and land list, from either search, with its own score, rank and reasons."""
+    rows = [{**dict(r), "score": r["land_score"], "rank": r["land_rank"], "signals": r["land_signals"]}
+            for r in conn.execute("SELECT * FROM listings WHERE land >= ? AND land_score IS NOT NULL AND excluded IS NULL "
+                                  "ORDER BY status, land_rank IS NULL, land_rank, land_score DESC", (min_score,))]
+    return _with_notes(conn, notes, rows)
+
+
+def _with_notes(conn: sqlite3.Connection, notes: dict[int, dict], found) -> list[dict]:
     first = _first_prices(conn)
     rows = []
-    for r in conn.execute(
-            "SELECT * FROM listings WHERE channel = ? AND excluded IS NULL "
-            "ORDER BY status, rank IS NULL, rank, score DESC", (channel,)):
+    for r in found:
         row = dict(r)
         note = notes.get(row["id"], {})
         row["my_status"] = (note.get("status") or "").strip().lower()
@@ -57,6 +79,14 @@ def export_csv(conn: sqlite3.Connection, notes: dict[int, dict], out_dir: Path) 
             writer.writeheader()
             for row in load(conn, channel, notes):
                 writer.writerow({**row, "signals": "; ".join(row["signal_list"])})
+
+
+def export_land_csv(conn: sqlite3.Connection, notes: dict[int, dict], min_score: float, out_dir: Path) -> None:
+    with (out_dir / "land.csv").open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=LAND_COLUMNS, extrasaction="ignore")
+        writer.writeheader()
+        for row in load_land(conn, notes, min_score):
+            writer.writerow({**row, "signals": "; ".join(row["signal_list"])})
 
 
 def export_sold_csv(conn: sqlite3.Connection, sales: list[dict], out_dir: Path) -> None:

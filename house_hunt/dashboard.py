@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent.parent / "dashboard"
-DATASETS = ["buy", "rent", "sold", "market", "market_series"]
+DATASETS = ["buy", "land", "rent", "sold", "market", "market_series"]
 
 
 def build(data_dir: Path, out_path: Path, today: date) -> Path:
@@ -16,7 +16,8 @@ def build(data_dir: Path, out_path: Path, today: date) -> Path:
     # The page is written for a Claude dashboard artifact, where each script has its own scope.
     page = re.sub(r"<script>(.*?)</script>", lambda m: "<script>(function () {" + m.group(1) + "})();</script>",
                   page, flags=re.S)
-    data = {name: (data_dir / f"{name}.csv").read_text() for name in DATASETS}
+    files = {name: data_dir / f"{name}.csv" for name in DATASETS}
+    data = {name: path.read_text() if path.exists() else "" for name, path in files.items()}  # land.csv is newer
     html = (SOURCE / "standalone.html").read_text()
     for marker, value in (
         ('"__DATA__"', json.dumps(data).replace("</", "<\\/")),

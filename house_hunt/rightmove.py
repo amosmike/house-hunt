@@ -101,6 +101,28 @@ def fetch_search(client: Client, channel: str, location: dict, cfg: dict) -> tup
     return list(seen.values()), result_count
 
 
+KEYWORD_MATCH_FIRST = 18  # the sort that puts listings containing the keyword at the top
+MAX_KEYWORD_PAGES = 10
+
+
+def fetch_keywords(client: Client, location: dict, cfg: dict) -> list[dict]:
+    """Every listing for sale that mentions one of cfg's keywords, each with the "land_words" it matched."""
+    seen: dict[int, dict] = {}
+    for word in cfg["keywords"]:
+        for page_no in range(MAX_KEYWORD_PAGES):
+            params = {**search_params("buy", location, cfg, page_no * PAGE_SIZE),
+                      "keywords": word, "sortType": KEYWORD_MATCH_FIRST}
+            props = extract_search_results(client.get(BASE + SEARCH_PATHS["buy"], params)).get("properties") or []
+            for raw in props:
+                if raw.get("keywordMatchType") == "full":
+                    seen.setdefault(raw["id"], {**raw, "land_words": []})["land_words"].append(word)
+            if not props or props[-1].get("keywordMatchType") != "full":  # past the last match
+                break
+    for raw in seen.values():
+        raw["land_words"] = sorted(set(raw["land_words"]))  # a featured listing repeats on each page
+    return list(seen.values())
+
+
 def _monthly(price: dict) -> int | None:
     amount, freq = price.get("amount"), price.get("frequency")
     if amount is None:
@@ -155,6 +177,7 @@ def parse_listing(raw: dict, channel: str) -> dict:
         "let_available": (raw.get("letAvailableDate") or "")[:10] or None,
         "students": bool(raw.get("students")),
         "auction": bool(raw.get("auction")),
+        "land_words": raw.get("land_words"),
     }
 
 
@@ -206,6 +229,12 @@ def strip_html(text: str | None) -> str:
     return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", text or ""))).strip()
 
 
+def _urls(items: list | None, size: str | None = None) -> list[str]:
+    """One link per photo, plan or chart: the given size where there is one, else the full image."""
+    links = (((item.get("resizedImageUrls") or {}).get(size) or item.get("url")) for item in items or [])
+    return [link for link in links if link]
+
+
 def parse_detail(model: dict) -> dict:
     pd = model["propertyData"]
     analytics = (model.get("analyticsInfo") or {}).get("analyticsProperty") or {}
@@ -229,7 +258,10 @@ def parse_detail(model: dict) -> dict:
         "size_sqm": size,
         "tenure": (pd.get("tenure") or {}).get("tenureType"),
         "council_tax_band": (pd.get("livingCosts") or {}).get("councilTaxBand"),
-        "description": strip_html((pd.get("text") or {}).get("description"))[:2000],
+        "description": strip_html((pd.get("text") or {}).get("description")),
+        "photo_urls": json.dumps(_urls(pd.get("images"), "size656x437")),
+        "floorplan_urls": json.dumps(_urls(pd.get("floorplans"))),
+        "epc_url": next(iter(_urls(pd.get("epcGraphs"))), None),
         "key_features": [strip_html(f) for f in pd.get("keyFeatures") or []],
         "has_parking": 1 if features.get("parking") else 0,
         "flooded": 1 if (features.get("risks") or {}).get("floodedInLastFiveYears") else 0,

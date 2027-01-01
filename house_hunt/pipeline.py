@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import sqlite3
 from collections import Counter
 from datetime import date, datetime, timedelta
@@ -11,10 +12,11 @@ from zoneinfo import ZoneInfo
 from statistics import median
 
 from . import db, market, scoring, sold
-from .rightmove import Client, Gone, ParseError, fetch_detail, fetch_search, parse_listing
+from .rightmove import Client, Gone, ParseError, fetch_detail, fetch_keywords, fetch_search, parse_listing
 
 CHANNELS = ("buy", "rent")
-EXCLUDED_TYPES = {"house share", "flat share", "retirement property", "park home", "mobile home"}
+EXCLUDED_TYPES = {"house share", "flat share", "retirement property", "park home", "mobile home",
+                  "plot", "land", "farm land"}
 COMPARE_WINDOW_DAYS = 180  # how far back removed listings still count as comparables
 
 
@@ -40,6 +42,24 @@ def keep(item: dict, cfg: dict) -> bool:
     return item["price"] <= cfg["max_price"]
 
 
+def land_config(cfg: dict) -> dict:
+    """The land search: the buying rules (budget, no auctions, freehold), wherever the land settings do not differ."""
+    return {**cfg["buy"], "must_have": [], **cfg["land"]}
+
+
+def search(conn: sqlite3.Connection, client: Client, channel: str, cfg: dict) -> tuple[list[dict], int]:
+    """(raw listings, how many there should be) for one channel."""
+    if channel != "land":
+        return fetch_search(client, channel, cfg["location"], cfg[channel])
+    location = {**cfg["location"], "radius_miles": cfg["land"]["radius_miles"]}
+    raws = fetch_keywords(client, location, land_config(cfg))
+    # Houses the main search already tracks stay there; they join the land list on their own merits.
+    tracked = {r["id"] for r in conn.execute("SELECT id FROM listings WHERE channel = 'buy' AND status = 'active'")}
+    # No matches at all means the keyword search broke, not that every farm was sold.
+    found = [r for r in raws if int(r["id"]) not in tracked and r.get("bedrooms")]
+    return found, len(found) or 1
+
+
 def exclusion(detail: dict, channel: str) -> str | None:
     if detail["shared_ownership"]:
         return "shared ownership"
@@ -54,17 +74,24 @@ def apply_tenure_rule(conn: sqlite3.Connection, cfg: dict) -> None:
     """Freehold only: drop anything known to be something else. Tenure not stated stays in, flagged."""
     conn.execute("UPDATE listings SET excluded = NULL WHERE excluded = 'not freehold'")
     if cfg["buy"].get("freehold_only"):
-        conn.execute("UPDATE listings SET excluded = 'not freehold' WHERE channel = 'buy' AND excluded IS NULL "
-                     "AND tenure IS NOT NULL AND UPPER(tenure) <> 'FREEHOLD'")
+        conn.execute("UPDATE listings SET excluded = 'not freehold' WHERE channel IN ('buy', 'land') "
+                     "AND excluded IS NULL AND tenure IS NOT NULL AND UPPER(tenure) <> 'FREEHOLD'")
 
 
 def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | None = None) -> dict:
     client = Client()
     day = today.isoformat()
     summary = {}
-    for channel in CHANNELS:
-        raws, result_count = fetch_search(client, channel, cfg["location"], cfg[channel])
-        items = [i for i in (parse_listing(r, channel) for r in raws) if keep(i, cfg[channel])]
+    for channel in (*CHANNELS, "land") if cfg.get("land") else CHANNELS:
+        try:
+            raws, result_count = search(conn, client, channel, cfg)
+        except (ParseError, RuntimeError, OSError) as exc:
+            if channel != "land":
+                raise
+            print(f"[land] skipped: {exc}")  # an extra: never let it fail the scrape
+            continue
+        rules = land_config(cfg) if channel == "land" else cfg[channel]
+        items = [i for i in (parse_listing(r, channel) for r in raws) if keep(i, rules)]
         events = Counter(db.upsert_from_search(conn, item, day) for item in items)
 
         # Only trust "it has gone" when the search came back whole.
@@ -159,14 +186,19 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
     apply_tenure_rule(conn, cfg)
     conn.execute("UPDATE listings SET rank = NULL WHERE excluded IS NOT NULL")
     comps = sold.build_comparables(sold.load_sales(conn, cfg), bool(cfg["buy"].get("freehold_only")))
-    buy_cfg = buy_config(conn, cfg)
+    buy_cfg = {**buy_config(conn, cfg), "condition": cfg.get("condition")}
     for channel in CHANNELS:
         rows = [dict(r) for r in conn.execute(
             "SELECT * FROM listings WHERE channel = ? AND excluded IS NULL AND price IS NOT NULL", (channel,))]
         for row in rows:
             row["area"], row["area_rating"] = scoring.assign_area(
                 row["address"], row["lat"], row["lon"], cfg["areas"])
-        bench = scoring.build_benchmarks([r for r in rows if r["last_seen"] >= cutoff], channel)
+        pool = [r for r in rows if r["last_seen"] >= cutoff]
+        if channel == "buy":
+            sizes = scoring.typical_sizes(pool)
+            for row in rows:
+                row["repair_cost"] = scoring.repair_cost(row, sizes, cfg.get("condition") or {})
+        bench = scoring.build_benchmarks(pool, channel)
         active = [r for r in rows if r["status"] == "active"]
         for row in active:
             past = history.get(row["id"], [])
@@ -190,5 +222,38 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
         # Removed listings keep their last score but still need an area for the comparison tables.
         conn.executemany("UPDATE listings SET area = ?, rank = NULL WHERE id = ?",
                          [(r["area"], r["id"]) for r in rows if r["status"] != "active"])
+    if cfg.get("land"):
+        rescore_land(conn, cfg, buy_cfg, today, notes, history)
     conn.commit()
     market.snapshot(conn, today)
+
+
+def rescore_land(conn: sqlite3.Connection, cfg: dict, buy_cfg: dict, today: date, notes: dict[int, dict],
+                 history: dict[int, list[tuple[str, int]]]) -> None:
+    """Rank every house for sale with room to grow food, from either search. Only rated houses can be on the list."""
+    conn.execute("UPDATE listings SET land_rank = NULL")
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM listings WHERE channel IN ('buy', 'land') AND status = 'active' AND excluded IS NULL "
+        "AND price IS NOT NULL")]
+    sizes = scoring.typical_sizes(rows)
+    listed = []
+    for row in rows:
+        if row["land"] is None or row["land"] < cfg["land"].get("min_score", 6):
+            continue
+        if row["channel"] == "land":
+            row["area"], _ = scoring.assign_area(row["address"], row["lat"], row["lon"], cfg["areas"])
+            row["repair_cost"] = scoring.repair_cost(row, sizes, cfg.get("condition") or {})
+        row["scores"] = scoring.score_land(row, cfg["land"], buy_cfg, today, history.get(row["id"], []))
+        listed.append(row)
+    listed.sort(key=lambda r: -r["scores"]["land_score"])
+    position = 0
+    for row in listed:
+        if (notes.get(row["id"], {}).get("status") or "").lower() != "rejected":
+            position += 1
+            row["scores"]["land_rank"] = position
+        if row["channel"] == "land":
+            db.save_scores(conn, row["id"], row["scores"])
+        else:  # a house from the main search has an offer already, which also weighs its price against others
+            _, *facts = json.loads(row["scores"]["land_signals"])
+            row["scores"]["land_signals"] = json.dumps([row["offer_why"], *facts])
+        db.save_land(conn, row["id"], row["scores"])

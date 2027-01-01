@@ -14,11 +14,12 @@ Houses only (detached, semi-detached, terraced). The budget, search location, ar
 
 - **A weekly email** (Saturday morning): a read on whether it is a good time to buy, then new listings best score first, each with a recommended offer, price drops, the best ones still available, and anything on your shortlist that has gone.
 - **`data/buy.csv` and `data/rent.csv`**: every listing ever tracked, ranked, with its link, price per m², score breakdown and the reasons behind it. GitHub shows these as searchable tables.
+- **`data/land.csv`**: farms, and houses with room to grow food and keep a few hens, up to about 10 miles out. See "Farms and land" below.
 - **`data/market.csv`** and **`data/market_series.csv`**: whether conditions favour buyers, and the mortgage-rate and price history behind it.
 - **`data/sold.csv`**: two years of actual sale prices in Chester from HM Land Registry.
 - **`data/properties.db`**: the SQLite database behind it, with price history and score history for each listing.
 - **`reports/`**: a copy of each email.
-- **A dashboard**: run `python -m house_hunt dashboard` and open `reports/dashboard.html`. It has the ranked lists with filters (including the sweet spot, starred), the price-against-size chart, sold prices and the market read. See [dashboard/README.md](dashboard/README.md) for how to recreate it as a Claude artifact.
+- **A dashboard**: run `python -m house_hunt dashboard` and open `reports/dashboard.html`. It has the ranked lists, a tab for farms and land, filters (including the sweet spot, starred), the price-against-size chart, sold prices and the market read. See [dashboard/README.md](dashboard/README.md) for how to recreate it as a Claude artifact.
 
 The scrape runs every day so that price drops, days on the market and listings that vanish are caught; only the email is weekly.
 
@@ -28,11 +29,20 @@ The scrape runs every day so that price drops, days on the market and listings t
 
 | Part | Weight | What it measures |
 |---|---|---|
-| Area | 19.5% | Your 0-10 rating for the area, from `.env` |
-| Value | 19.5% | Price per m² against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area listed it falls back to price against other homes with the same bedrooms, at reduced weight |
-| Leverage | 16.25% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
-| LISA | 9.75% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
-| Sweet spot | 35% | How close it is to the house type and bedrooms you would like (`PREFER_TYPE` and `PREFER_BEDROOMS` in `.env`): half for each. `PREFER_BEDROOMS` is a minimum, with half marks for one bedroom short. Enough to put good matches at the top, but a weak match still ranks below a good house of another kind, and nothing is dropped |
+| Area | 16.5% | Your 0-10 rating for the area, from `.env` |
+| Value | 16.5% | Price per m², with the cost of any work added, against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area listed it falls back to price against other homes with the same bedrooms, at reduced weight |
+| Leverage | 14% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
+| LISA | 8% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
+| Condition | 15% | The state it is in, 0-10, judged from the listing photos. See below |
+| Sweet spot | 30% | How close it is to the house type and bedrooms you would like (`PREFER_TYPE` and `PREFER_BEDROOMS` in `.env`): half for each. `PREFER_TYPE` can list several types, which count the same. `PREFER_BEDROOMS` is a minimum, with half marks for one bedroom short. Enough to put good matches at the top, but a weak match still ranks below a good house of another kind, and nothing is dropped |
+
+### Condition
+
+Claude looks at each house's photos and scores the kitchen, bathroom, decor and exterior from 0 to 10, with a one-line reason. 10 is brand new, 8 is ready to move into, 6 is sound but ageing, 4 is dated throughout, 2 needs ripping out. The code turns those into one score (30/25/25/20%), leaving out any part no photo shows.
+
+It counts in three ways. It is 15% of the score. A house below 5 also loses 10 points for each point under, so a good area and a low price cannot carry a wreck to the top (`run_down` in `config.yaml`). And it sets a rough cost of work that is added to the asking price before the price is compared with other homes, so a run-down house no longer looks like a bargain. The cost is £80 per m² for each point below 8. That figure is a guess: change `repair_per_sqm` in `config.yaml`.
+
+Photos flatter a house and cannot show damp, wiring, the boiler or the roof, so treat it as a way to sort the list, not a survey. A house that has not been rated yet counts as 5 and says so. Each house is rated once, and again only if its photos change; the tracker notices that when it re-reads the page after a price change. Rentals are not rated.
 
 ### The offer
 
@@ -51,6 +61,16 @@ The result is held between 12% under and 5% over asking. If it lands just above 
 A flood in the last five years loses 5 points, cash buyers only loses 30.
 
 Anything Rightmove marks as leasehold or share of freehold is dropped. A few listings do not state the tenure at all: those stay in, flagged "Tenure not stated: check it is freehold", and are dropped later if the tenure turns up as something else.
+
+### Farms and land
+
+A second search looks up to 10 miles further out for houses whose listing mentions an acre, a paddock, a smallholding, a farmhouse, stables, an orchard, an allotment or chickens, within the same budget. It includes bungalows, barns and cottages, and does not insist on the garden and parking boxes being ticked. Bare plots are left out. Auctions are kept, unlike in the main search, and labelled: they get no suggested offer, because an auction price is only a guide.
+
+Those words also turn up in street names, so Claude reads each listing along with its photos and scores the land from 0 to 10: 6 is a large garden with space for vegetable beds and a hen run, 8 is around half an acre, 10 is two acres or more. Where the listing states the acreage, the code caps the score to match it. Anything scoring 6 or more goes on the list, including houses from the main search. A house is not on the list until it has been rated.
+
+The list has its own score: land 45%, closeness to Chester 20%, condition 15%, house type and bedrooms 10%, LISA 10%. Prices are not compared with similar homes, because land makes each one different, so the offer rests on leverage alone. Change any of this under `land` in `config.yaml`.
+
+Before counting on hens or crops, check the deeds and the council: covenants can ban poultry, some farmhouses can only be lived in by farm workers, and anyone keeping even one hen has to register it.
 
 **Renting**: area 50%, rent against other homes with the same number of bedrooms 40%, parking and pets 10%.
 
@@ -110,6 +130,7 @@ After changing `.env`, the config or notes, `python -m house_hunt rescore` re-ra
 uv venv && uv pip install -r requirements.txt pytest
 
 .venv/bin/python -u -m house_hunt scrape      # fetch, score, rank, write the CSVs
+.venv/bin/python -u -m house_hunt condition   # rate new houses from their photos (--dry-run to count, --limit 20 to cap, --only land)
 .venv/bin/python -m house_hunt email --dry-run   # write the email to reports/ without sending
 .venv/bin/python -m house_hunt rescore        # re-score after editing .env, config.yaml or notes.csv
 .venv/bin/python -m house_hunt dashboard      # build reports/dashboard.html
@@ -125,6 +146,8 @@ The first scrape reads every property page (about 240), which takes around ten m
 The workflow in `.github/workflows/scrape.yml` scrapes daily, emails on Saturdays and commits the data back.
 
 It needs one repository secret (Settings → Secrets and variables → Actions): `HOUSE_HUNT_ENV`, holding the whole contents of your `.env`. Without it the run stops before scraping. Update the secret whenever you change `.env`.
+
+To rate condition it also needs `CLAUDE_CODE_OAUTH_TOKEN`, a token from running `claude setup-token`, which uses a Claude subscription rather than an API key. Without it the run still works, and new houses stay unrated. Each run rates up to 60 houses.
 
 Two Claude scheduled tasks read the committed data and send the weekly emails through Gmail on Saturdays (UK time): "Chester house hunt email" at 9:41, with the sweet spot houses to buy, and "Chester rentals email" at 9:52. Without the secrets below, the workflow only saves its own version of the email to `reports/`.
 
@@ -142,7 +165,7 @@ To send a test email: Actions → scrape → Run workflow → tick "Send the ema
 
 ## Things to know
 
-- Rightmove's terms do not allow automated access. This reads about 15 search pages a day plus new listings, slowly, for personal use, but Rightmove may block it or change its pages. If that happens the workflow fails and GitHub emails you. Keep the repo private.
+- Rightmove's terms do not allow automated access. This reads about 30 search pages a day plus new listings, slowly, for personal use, but Rightmove may block it or change its pages. If that happens the workflow fails and GitHub emails you. Keep the repo private.
 - GitHub's servers may be blocked where a home connection is not. If the workflow fails on the search step from day one, run it from a laptop instead.
 - Floor area is only on some listings, so price per m² is missing for the rest.
 - Rightmove's garden and parking filters rely on what the agent ticked, so the odd listing slips through or is missed.
