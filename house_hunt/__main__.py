@@ -80,9 +80,10 @@ def main() -> None:
         report.export_csv(conn, notes, args.db.parent)
         report.export_land_csv(conn, notes, cfg["land"]["min_score"], args.db.parent)
         report.export_sold_csv(conn, sold.load_sales(conn, cfg), args.db.parent)
+        report.export_map_csv(args.db.parent, ROOT / "dashboard" / "basemap.csv")
         assessment = market.assess(conn, cfg, today)
         report.export_market_csv(conn, assessment, args.db.parent)
-        print(f"Wrote buy.csv, rent.csv, land.csv, sold.csv, market.csv and market_series.csv to {args.db.parent}")
+        print(f"Wrote buy.csv, rent.csv, land.csv, sold.csv, map.csv, market.csv and market_series.csv to {args.db.parent}")
         print(f"Market: {assessment['verdict']} ({assessment['for_buyers']} good for buyers, "
               f"{assessment['for_sellers']} bad, {assessment['neutral']} neutral)")
         if stopped:  # after the export, so what was rated is kept

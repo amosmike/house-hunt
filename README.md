@@ -17,6 +17,7 @@ Houses only (detached, semi-detached, terraced). The budget, search location, ar
 - **`data/land.csv`**: farms, and houses with room to grow food and keep a few hens, up to about 10 miles out. See "Farms and land" below.
 - **`data/market.csv`** and **`data/market_series.csv`**: whether conditions favour buyers, and the mortgage-rate and price history behind it.
 - **`data/schools.csv`**: every school with a catchment nearby, its results and its latest Ofsted outcome. See "Schools" below.
+- **`data/map.csv`**: what the dashboard's map draws behind the houses: rivers, roads and place names from OpenStreetMap, and the school catchments.
 - **`data/sold.csv`**: two years of actual sale prices in Chester from HM Land Registry.
 - **`data/properties.db`**: the SQLite database behind it, with price history and score history for each listing.
 - **`reports/`**: a copy of each email.

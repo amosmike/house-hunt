@@ -16,7 +16,7 @@
   .hh-num { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; }
   .hh-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
   .hh-h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
-  .hh-controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: center; font-size: var(--cds-font-size-caption); }
+  .hh-controls { margin-top: var(--cds-gap-sm); display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); align-items: center; font-size: var(--cds-font-size-caption); }
   .hh-controls label { display: flex; align-items: center; gap: var(--cds-gap-xs); color: var(--color-fg-muted); }
   .hh-chart { position: relative; min-height: 340px; margin-top: var(--cds-gap-sm); }
   .hh-chart svg { display: block; width: 100%; }
@@ -42,6 +42,24 @@
   .hh-bad { color: var(--color-bad); }
   .hh-table td.hh-wrap { white-space: normal; min-width: 200px; color: var(--color-fg-muted); }
   .hh-empty { color: var(--color-fg-muted); padding: var(--cds-pad-md) 0; font-size: var(--cds-font-size-caption); }
+  .hh-map { min-height: 420px; }
+  .hh-map svg { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); cursor: grab; touch-action: pan-x pan-y; }
+  .hh-map svg:active { cursor: grabbing; }
+  .hh-map path { vector-effect: non-scaling-stroke; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .hh-map text { font-family: var(--font-anthropic-sans); paint-order: stroke; stroke: var(--color-panel); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; text-anchor: middle; }
+  .hh-pin { cursor: pointer; stroke: var(--color-panel); stroke-width: 1.5px; }
+  .hh-pin.hh-unknown { fill: var(--color-panel); stroke: var(--cds-chart-reference); }
+  .hh-pin.hh-picked { stroke: var(--color-fg); stroke-width: 2.5px; }
+  .hh-zoom { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; }
+  .hh-zoom button { width: 32px; height: 32px; font: inherit; line-height: 1; color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: 6px; cursor: pointer; }
+  .hh-zoom button:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 1px; }
+  .hh-key { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs) var(--cds-gap-md); align-items: center; margin-top: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .hh-credit { margin-top: var(--cds-gap-sm); }
+  .hh-key i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .hh-key .hh-area i { border-radius: 3px; }
+  .hh-house { margin-top: var(--cds-gap-md); padding-top: var(--cds-gap-md); border-top: 1px solid var(--color-border-line); font-size: var(--cds-font-size-body); line-height: 1.5; }
+  .hh-house a { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); text-underline-offset: 2px; }
+  .hh-house div { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 90ch; }
   @media print {
     .hh-tabs, .hh-controls { display: none; }
     .hh-section + .hh-section { break-before: page; }
@@ -56,6 +74,7 @@
 
   <nav class="hh-tabs" role="tablist" aria-label="Sections">
     <button class="hh-tab" role="tab" data-tab="buy" aria-selected="true" aria-controls="buy">To buy</button>
+    <button class="hh-tab" role="tab" data-tab="map" aria-selected="false" aria-controls="map">Map</button>
     <button class="hh-tab" role="tab" data-tab="land" aria-selected="false" aria-controls="land">Farms and land</button>
     <button class="hh-tab" role="tab" data-tab="rent" aria-selected="false" aria-controls="rent">To rent</button>
     <button class="hh-tab" role="tab" data-tab="sold" aria-selected="false" aria-controls="sold">Sold prices</button>
@@ -115,6 +134,35 @@
       </div>
       <p class="hh-empty" id="buy-none" hidden>No houses match these filters.</p>
       <p class="hh-empty" id="buy-error" hidden>The list of houses to buy could not be loaded.</p>
+    </div>
+  </section>
+
+  <section class="hh-section" id="map" role="tabpanel" hidden>
+    <div class="hh-card" id="map-card" data-embeddable>
+      <h2 class="hh-h2">Where the houses are</h2>
+      <p class="hh-note">Each dot is a house on the market, coloured as the key below the map shows. Press one for its details. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools. Where two overlap the shade doubles up, and there is a choice of schools.</p>
+      <div class="hh-controls">
+        <label>Show <select class="dash-select" id="map-show" aria-label="Which houses">
+          <option value="buy">To buy</option>
+          <option value="land">Farms and land</option>
+          <option value="rent">To rent</option>
+        </select></label>
+        <label>Colour by <select class="dash-select" id="map-colour" aria-label="Colour by">
+          <option value="score">Score</option>
+          <option value="schools">Schools</option>
+          <option value="condition">Condition</option>
+          <option value="price">Price</option>
+        </select></label>
+        <label>Catchments <select class="dash-select" id="map-catchments" aria-label="School catchments">
+          <option value="">Hide</option>
+          <option value="primary">Primary schools</option>
+          <option value="secondary">Secondary schools</option>
+        </select></label>
+        <label><input type="checkbox" id="map-sweet"> ★ Sweet spot only</label>
+      </div>
+      <div class="hh-chart hh-map" data-draw="map" data-source="buy land rent map"></div>
+      <p class="hh-empty" id="map-error" hidden>The map could not be loaded.</p>
+      <p class="hh-note hh-credit">Map data © OpenStreetMap contributors. Catchments: Cheshire West and Chester Council; they stop at the county boundary.</p>
     </div>
   </section>
 
@@ -813,5 +861,213 @@
       tipLines: (p) => [d3.format('+.1f')(p.value) + '% on a year earlier', prices.has(+p.date) ? 'Average price ' + money(prices.get(+p.date)) : ''].filter(Boolean),
       label: 'Line chart of the yearly change in the average house price in Cheshire West and Chester, by month, with a zero line',
     });
+  });
+</script>
+
+<script>
+  // The map. A Claude page cannot load map tiles, so the background is drawn from map.csv.
+  const { num, money, state, sweet, active, safeUrl } = window.hh;
+  const view = state.map = { show: 'buy', colour: 'score', catchments: '', sweet: false, zoom: {}, picked: null };
+  const SQUASH = Math.cos(53.19 * Math.PI / 180);
+  const ONE = d3.format('.1f');
+  const METRICS = {
+    score: { label: 'Score', format: (v) => d3.format('.0f')(v) },
+    schools: { label: 'Schools out of 10', format: (v) => d3.format('~')(v), steps: [2, 4, 6, 8] },
+    condition: { label: 'Condition out of 10', format: (v) => d3.format('~')(v), steps: [4, 5, 6, 7] },
+    price: { label: 'Asking price', format: (v) => money(v) },
+  };
+  // One hue from faint to strong, mixed with the page's own colours so that it follows light and dark.
+  const ramp = (colour) => [
+    `color-mix(in oklab, ${colour} 30%, var(--color-panel))`, `color-mix(in oklab, ${colour} 62%, var(--color-panel))`, colour,
+    `color-mix(in oklab, ${colour} 70%, var(--color-fg))`, `color-mix(in oklab, ${colour} 38%, var(--color-fg))`];
+  const PINS = ramp(dash.colors[1] || dash.colors[0]);
+  // Catchments get fainter or stronger instead, so the map still shows through.
+  const AREA = dash.colors[3] || dash.colors[0], STRENGTH = [0.05, 0.16, 0.28, 0.42, 0.6], GRADES = [2, 4, 6, 8];
+  const WATER = 'color-mix(in oklab, #4a90c4 34%, var(--color-panel))';
+  const LAYERS = [  // drawn in this order: kind, stroke, width, fill
+    ['park', 'none', 0, 'color-mix(in oklab, #5a9a55 20%, var(--color-panel))'],
+    ['water', WATER, 1, WATER], ['coast', WATER, 2], ['river', WATER, 4], ['canal', WATER, 2],
+    ['street', 'var(--cds-chart-grid)', 1.5], ['road', 'var(--cds-chart-axis)', 1.5],
+    ['motorway', 'var(--cds-chart-axis)', 3], ['rail', 'var(--cds-chart-reference)', 1]];
+  const PLACES = ['city', 'town', 'suburb', 'village', 'neighbourhood'];
+
+  let parsedFrom = null, parsed = null;
+  const background = (rows) => {
+    if (rows !== parsedFrom) {
+      parsedFrom = rows;
+      parsed = rows.map((r) => ({ ...r, lines: (r.shape || '').split(';').map((line) => line.split(',').map((p) => p.split(' ').map(Number))) }));
+    }
+    return parsed;
+  };
+  const key = (steps, colours, format, title, cls, unknown) => {
+    const out = [document.createElement('b')];
+    out[0].textContent = title;
+    const entry = (colour, text) => {
+      const span = document.createElement('span'), dot = document.createElement('i');
+      if (cls) span.className = cls;
+      dot.style.background = colour;
+      span.append(dot, text);
+      out.push(span);
+    };
+    colours.slice(0, steps.length + 1).forEach((c, i) => entry(c,
+      i === 0 ? 'under ' + format(steps[0]) : i === steps.length ? format(steps[i - 1]) + ' or more' : format(steps[i - 1]) + ' to ' + format(steps[i])));
+    if (unknown) {
+      entry('none', 'no figure');
+      out[out.length - 1].firstChild.style.boxShadow = 'inset 0 0 0 1.5px var(--cds-chart-reference)';
+    }
+    return out;
+  };
+  const facts = (r) => [money(r.price) + (view.show === 'rent' ? ' a month' : ''), num(r.bedrooms) === null ? '' : r.bedrooms + '-bed ' + (r.property_type || '').toLowerCase(),
+    num(r.score) === null ? '' : 'score ' + ONE(num(r.score)), num(r.condition) === null ? '' : 'condition ' + ONE(num(r.condition)),
+    num(r.schools) === null ? '' : 'schools ' + ONE(num(r.schools))].filter(Boolean).join(' · ');
+
+  dash.draw('map', (el) => {
+    const source = dash.data(view.show), base = dash.data('map');
+    if (source.status !== 'ok' || el.clientWidth === 0) return;
+    let houses = active(source.data).filter((r) => num(r.lat) !== null && num(r.lon) !== null);
+    const everywhere = houses;
+    if (view.sweet && view.show === 'buy') houses = houses.filter(sweet);
+    const shapes = base.status === 'ok' ? background(base.data) : [];
+    const width = el.clientWidth, height = Math.max(420, Math.min(640, width * 0.62));
+
+    // Fit every house for sale in, whatever the filters, so the map keeps still as they change.
+    const [west, east] = d3.extent(everywhere, (r) => +r.lon), [south, north] = d3.extent(everywhere, (r) => +r.lat);
+    const k = everywhere.length ? Math.min((width - 70) / Math.max(0.02, (east - west) * SQUASH), (height - 70) / Math.max(0.02, north - south)) : 1;
+    const X = (lon) => width / 2 + (lon - (west + east) / 2) * SQUASH * k;
+    const Y = (lat) => height / 2 - (lat - (south + north) / 2) * k;
+    const path = (f, close) => f.lines.map((line) => 'M' + line.map(([lon, lat]) => X(lon).toFixed(1) + ' ' + Y(lat).toFixed(1)).join('L') + (close ? 'Z' : '')).join('');
+
+    const metric = METRICS[view.colour];
+    const values = everywhere.map((r) => num(r[view.colour])).filter((v) => v !== null);
+    let steps = metric.steps;
+    if (!steps) {
+      const [low, high] = d3.extent(values);
+      steps = values.length ? d3.ticks(low, high, 5).filter((t) => t > low && t < high).slice(-4) : [1];
+    }
+    const colour = d3.scaleThreshold(steps, PINS), strength = d3.scaleThreshold(GRADES, STRENGTH);
+
+    const svg = d3.create('svg').attr('viewBox', [0, 0, width, height]).attr('height', height).attr('role', 'img')
+      .attr('aria-label', 'Map of ' + houses.length + ' houses in and around Chester, coloured by ' + metric.label.toLowerCase());
+    const ground = svg.append('g');
+    for (const [kind, stroke, size, fill] of LAYERS) {
+      ground.append('g').selectAll('path').data(shapes.filter((f) => f.kind === kind)).join('path').attr('d', (f) => path(f, Boolean(fill)))
+        .style('stroke', stroke).style('stroke-width', size + 'px').style('fill', fill || 'none').style('fill-rule', 'evenodd');
+    }
+    const areas = view.catchments ? shapes.filter((f) => f.kind === 'catchment_' + view.catchments) : [];
+    const tip = document.createElement('div');
+    tip.className = 'hh-tip';
+    tip.hidden = true;
+    const tell = (event, title, text) => {
+      const b = document.createElement('b'), span = document.createElement('span');
+      b.textContent = title; span.textContent = text;
+      tip.replaceChildren(b, span);
+      tip.hidden = false;
+      const [x, y] = d3.pointer(event, el);
+      tip.style.left = Math.max(0, Math.min(x + 14, width - tip.offsetWidth - 4)) + 'px';
+      tip.style.top = (y + tip.offsetHeight + 20 > height ? y - tip.offsetHeight - 10 : y + 14) + 'px';
+    };
+    const quiet = () => { tip.hidden = true; };
+    ground.append('g').selectAll('path').data(areas).join('path').attr('d', (f) => path(f, true))
+      .style('fill', AREA).style('fill-opacity', (f) => (num(f.results) === null ? 0 : strength(num(f.results)))).style('fill-rule', 'evenodd').style('pointer-events', 'all')
+      .style('stroke', 'var(--color-fg-muted)').style('stroke-width', '1px')
+      .on('pointermove', (event, f) => tell(event, f.name, num(f.results) === null ? 'No results yet' : 'Results ' + ONE(num(f.results)) + ' out of 10'))
+      .on('pointerleave', quiet);
+
+    // Labels give way to each other: schools first when catchments are on, then bigger places.
+    const middle = (f) => {
+      const ring = f.lines.reduce((a, b) => (b.length > a.length ? b : a));
+      return [d3.mean(d3.extent(ring, (p) => p[0])), d3.mean(d3.extent(ring, (p) => p[1]))];
+    };
+    const names = [
+      ...areas.map((f) => ({ text: f.name.replace(/, A .*| and (Sixth Form|Nursery|Pre-School).*/, '').replace(/ (Church of England|CofE|Community|Primary|High|School|Academy|College)\b/g, ''), at: middle(f), size: 12, from: 0, school: true })),
+      ...PLACES.flatMap((kind, i) => shapes.filter((f) => f.kind === kind && f.name).map((f) => ({
+        text: f.name, at: f.lines[0][0], size: i < 2 ? 14 : 12, from: kind === 'neighbourhood' ? 2 : 0 })))];
+    // Houses on the same spot are fanned out around it.
+    const spots = d3.group(houses, (r) => r.lat + ',' + r.lon);
+    const pins = Array.from(spots.values()).flatMap((group) => group.map((r, i) => ({ r, x: X(+r.lon), y: Y(+r.lat),
+      dx: 8.5 * Math.sqrt(i) * Math.cos(i * 2.4), dy: 8.5 * Math.sqrt(i) * Math.sin(i * 2.4) })))
+      .sort((a, b) => d3.ascending(num(a.r[view.colour]), num(b.r[view.colour])));
+    const labels = svg.append('g');
+    const card = document.createElement('div');
+    card.className = 'hh-house';
+    const describe = () => {
+      const r = houses.find((h) => h.id === view.picked);
+      card.hidden = !r;
+      if (!r) return;
+      const url = safeUrl(r.url), name = document.createElement(url ? 'a' : 'b');
+      if (url) { name.href = url; name.target = '_blank'; name.rel = 'noopener noreferrer'; }
+      name.textContent = r.address;
+      const line = (text) => { const div = document.createElement('div'); div.textContent = text; return div; };
+      card.replaceChildren(name, line(facts(r)), ...[r.offer_why, r.condition_why, r.land_why, ...(r.school_notes || '').split(' | ')].filter(Boolean).map(line));
+    };
+    const dots = svg.append('g').selectAll('circle').data(pins).join('circle').attr('class', 'hh-pin').attr('r', 6.5)
+      .classed('hh-unknown', (p) => num(p.r[view.colour]) === null)
+      .style('fill', (p) => (num(p.r[view.colour]) === null ? null : colour(num(p.r[view.colour])))).classed('hh-picked', (p) => p.r.id === view.picked)
+      .on('pointermove', (event, p) => tell(event, p.r.address, facts(p.r))).on('pointerleave', quiet)
+      .on('click', (event, p) => {
+        view.picked = view.picked === p.r.id ? null : p.r.id;
+        dots.classed('hh-picked', (q) => q.r.id === view.picked);
+        describe();
+      });
+
+    const place = (t) => {
+      ground.attr('transform', t);
+      dots.attr('cx', (p) => t.applyX(p.x) + p.dx).attr('cy', (p) => t.applyY(p.y) + p.dy);
+      // Each label takes the first free spot at, above or below its place, clear of the dots and of other labels.
+      const taken = pins.map((p) => ({ x: t.applyX(p.x) + p.dx, y: t.applyY(p.y) + p.dy, half: 7, tall: 13 }));
+      const fits = names.filter((n) => {
+        const x = t.applyX(X(n.at[0])), y0 = t.applyY(Y(n.at[1])), half = n.text.length * n.size * 0.27 + 3;
+        if (t.k < n.from || x - half < 0 || x + half > width || (x + half > width - 50 && y0 < 130)) return false;
+        const y = [0, -14, 14, -26, 26, -38, 38].map((d) => y0 + d).find((at) => at > 14 && at < height - 6
+          && !taken.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - (at - 4)) < b.tall));
+        if (y === undefined) return false;
+        taken.push({ x, y: y - 4, half, tall: 17 });
+        n.x = x; n.y = y;
+        return true;
+      });
+      labels.selectAll('text').data(fits, (n) => n.text + n.at).join('text').text((n) => n.text)
+        .attr('x', (n) => n.x).attr('y', (n) => n.y).style('font-size', (n) => n.size + 'px')
+        .style('fill', (n) => (n.school ? 'var(--color-fg)' : 'var(--color-fg-muted)'));
+    };
+    const zoom = d3.zoom().scaleExtent([0.4, 24]).on('zoom', (event) => { view.zoom[view.show] = event.transform; quiet(); place(event.transform); })
+      // The wheel and one finger still scroll the page.
+      .filter((event) => (event.type === 'wheel' ? event.ctrlKey || event.metaKey : event.touches ? event.touches.length > 1 : !event.button));
+    svg.call(zoom);
+    const buttons = document.createElement('div');
+    buttons.className = 'hh-zoom';
+    for (const [sign, label, act] of [['+', 'Zoom in', () => svg.call(zoom.scaleBy, 1.7)], ['−', 'Zoom out', () => svg.call(zoom.scaleBy, 1 / 1.7)],
+      ['⤢', 'Show every house', () => svg.call(zoom.transform, d3.zoomIdentity)]]) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = sign; b.setAttribute('aria-label', label);
+      b.addEventListener('click', act);
+      buttons.append(b);
+    }
+    const legend = document.createElement('div'), second = document.createElement('div');
+    legend.className = second.className = 'hh-key';
+    legend.append(...key(steps, PINS, metric.format, metric.label, '', houses.some((r) => num(r[view.colour]) === null)));
+    if (areas.length) second.append(...key(GRADES, STRENGTH.map((s) => `color-mix(in srgb, ${AREA} ${s * 100}%, var(--color-panel))`), (v) => String(v), 'Catchment results out of 10', 'hh-area', areas.some((f) => num(f.results) === null)));
+    el.replaceChildren(svg.node(), buttons, tip, legend, second, card);
+    describe();
+    svg.call(zoom.transform, view.zoom[view.show] || d3.zoomIdentity);
+  });
+
+  const control = (id, set) => { for (const input of document.querySelectorAll('#' + id)) input.addEventListener('change', () => { set(input); dash.draw('map'); }); };
+  control('map-show', (input) => {
+    view.show = input.value;
+    view.picked = null;
+    // Rentals are not rated for condition or schools.
+    for (const option of document.querySelectorAll('#map-colour option')) option.disabled = view.show === 'rent' && ['schools', 'condition'].includes(option.value);
+    for (const box of document.querySelectorAll('#map-sweet')) box.disabled = view.show !== 'buy';
+    if (view.show === 'rent' && ['schools', 'condition'].includes(view.colour)) {
+      view.colour = 'score';
+      for (const select of document.querySelectorAll('#map-colour')) select.value = 'score';
+    }
+  });
+  control('map-colour', (input) => { view.colour = input.value; });
+  control('map-catchments', (input) => { view.catchments = input.value; });
+  control('map-sweet', (input) => { view.sweet = input.checked; });
+  dash.onData(() => {
+    const failed = ['buy', 'map'].some((id) => ['error', 'missing'].includes(dash.data(id).status));
+    for (const el of document.querySelectorAll('#map-error')) el.hidden = !failed;
   });
 </script>

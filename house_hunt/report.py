@@ -12,10 +12,10 @@ from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
-from . import db
+from . import db, schools
 
 CSV_COLUMNS = [
-    "id", "rank", "score", "status", "my_status", "address", "area", "postcode", "price", "price_qualifier",
+    "id", "rank", "score", "status", "my_status", "address", "area", "postcode", "lat", "lon", "price", "price_qualifier",
     "bedrooms", "bathrooms", "property_type", "size_sqm", "price_per_sqm", "value_vs_benchmark",
     "offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_area", "score_value", "score_negotiability",
     "score_lisa", "score_preference", "score_condition", "condition", "condition_why", "repair_cost", "epc_rating",
@@ -33,7 +33,7 @@ BUY_SKIP = {"score_extras"}
 
 
 LAND_COLUMNS = [
-    "id", "rank", "score", "status", "my_status", "address", "area", "miles", "postcode", "price", "price_qualifier",
+    "id", "rank", "score", "status", "my_status", "address", "area", "miles", "postcode", "lat", "lon", "price", "price_qualifier",
     "bedrooms", "bathrooms", "property_type", "size_sqm", "land", "land_acres", "land_why", "condition",
     "condition_why", "repair_cost", "epc_rating",
     "primary_school", "secondary_school", "primary_results",
@@ -110,6 +110,24 @@ def export_sold_csv(conn: sqlite3.Connection, sales: list[dict], out_dir: Path) 
         writer = csv.DictWriter(fh, fieldnames=columns, extrasaction="ignore")
         writer.writeheader()
         writer.writerows(sorted(sales, key=lambda s: s["sold_on"], reverse=True))
+
+
+def export_map_csv(out_dir: Path, basemap: Path) -> None:
+    """What the dashboard's map draws behind the houses: the background, then the school catchments."""
+    with basemap.open(newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    catchments, table = schools.load(out_dir) or ({}, {})
+    for phase, shapes in catchments.items():
+        for c in shapes:
+            found = [table[phase, n] for n in schools.split(c["name"]) if (phase, n) in table]
+            if found:
+                rows.append({"kind": f"catchment_{phase}", "name": " or ".join(s["school"] for s in found),
+                             "results": schools.best(found), "shape": ";".join(
+                                 ",".join(f"{lon} {lat}" for lon, lat in schools.thin(ring)) for p in c["polygons"] for ring in p)})
+    with (out_dir / "map.csv").open("w", newline="") as fh:
+        writer = csv.DictWriter(fh, fieldnames=["kind", "name", "results", "shape"])
+        writer.writeheader()
+        writer.writerows(rows)
 
 
 def export_market_csv(conn: sqlite3.Connection, assessment: dict, out_dir: Path) -> None:

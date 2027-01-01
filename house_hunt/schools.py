@@ -78,6 +78,15 @@ def near_edge(catchments: list[dict], lat: float, lon: float) -> bool:
     return False
 
 
+def thin(ring: list, metres: float = 20) -> list:
+    """Fewer points, for drawing: skip any within this distance of the last one kept."""
+    gap, kept = metres / 1000 / KM_PER_DEGREE, [ring[0]]
+    for lon, lat in ring[1:-1]:
+        if math.hypot((lon - kept[-1][0]) * 0.6, lat - kept[-1][1]) > gap:
+            kept.append([lon, lat])
+    return [*kept, ring[-1]]
+
+
 def parse_catchments(features: list[dict], centre: list[float], radius_km: float) -> list[dict]:
     """The council's shapes, keeping only those that reach the area we search."""
     lat, lon = centre
@@ -329,6 +338,15 @@ def describe(school: dict, phase: str) -> str:
     return f"{school['school']}{church}: {results}. {ofsted}"
 
 
+def best(choice: list[dict]) -> float | None:
+    """The figure for a house with this choice of schools."""
+    # A church school may put churchgoers ahead of the catchment, so do not count on it when there is another.
+    open_to_all = [s for s in choice if s["church"] != "1"] or choice
+    # One with no results yet could be better or worse than the others, so there is no figure.
+    rated = [float(s["results"]) for s in open_to_all if s["results"]]
+    return max(rated) if rated and len(rated) == len(open_to_all) else None
+
+
 def for_house(lat: float | None, lon: float | None, catchments: dict[str, list[dict]],
               table: dict[tuple[str, str], dict]) -> dict:
     """The school columns for one house. Blank where the council has no catchment for it."""
@@ -344,11 +362,7 @@ def for_house(lat: float | None, lon: float | None, catchments: dict[str, list[d
             notes.append(f"No {phase} catchment here on the council's map")
             continue
         out[f"{phase}_school"] = " or ".join(s["school"] for s in found)
-        # A church school may put churchgoers ahead of the catchment, so do not count on it when there is another.
-        open_to_all = [s for s in found if s["church"] != "1"] or found
-        # One with no results yet could be better or worse than the others, so the house gets no figure.
-        rated = [float(s["results"]) for s in open_to_all if s["results"]]
-        out[f"{phase}_results"] = max(rated) if len(rated) == len(open_to_all) else None
+        out[f"{phase}_results"] = best(found)
         notes.append(f"{phase.capitalize()}: " + "; or ".join(describe(s, phase) for s in found))
         if near_edge(catchments[phase], lat, lon):
             notes.append(f"Very near the edge of the {phase} catchment, so check the exact address")

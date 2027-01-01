@@ -888,6 +888,27 @@ def test_schools_reach_the_csv_and_leave_the_score_alone(tmp_path):
     assert "schools" not in (tmp_path / "rent.csv").read_text().splitlines()[0]
 
 
+def test_map_file_has_the_background_then_each_catchment_with_its_figure(tmp_path):
+    (tmp_path / "base.csv").write_text("kind,name,shape\nriver,Dee,\"-2.9 53.1,-2.8 53.2\"\n")
+    report.export_map_csv(tmp_path, tmp_path / "base.csv")  # no schools fetched yet: just the background
+    assert [r["kind"] for r in schools.csv.DictReader((tmp_path / "map.csv").open())] == ["river"]
+    (tmp_path / "catchments.json").write_text(json.dumps(CATCHMENTS))
+    with (tmp_path / "schools.csv").open("w", newline="") as fh:
+        writer = schools.csv.DictWriter(fh, fieldnames=schools.COLUMNS)
+        writer.writeheader()
+        writer.writerows(SCHOOLS.values())
+    report.export_map_csv(tmp_path, tmp_path / "base.csv")
+    rows = {r["name"]: r for r in schools.csv.DictReader((tmp_path / "map.csv").open())}
+    assert rows["Hill Primary"]["kind"] == "catchment_primary" and rows["Hill Primary"]["results"] == "6.0"
+    assert rows["North High or South High"]["results"] == "8.0"
+    assert rows["Hill Primary"]["shape"].startswith("-2.9 53.18,-2.88 53.18,")
+
+
+def test_thinning_an_outline_keeps_it_closed():
+    ring = [[-2.9, 53.18], [-2.90001, 53.18], [-2.88, 53.18], [-2.88, 53.2], [-2.9, 53.18]]
+    assert schools.thin(ring) == [ring[0], *ring[2:]]
+
+
 def test_a_source_being_down_keeps_last_months_schools(tmp_path, monkeypatch):
     conn = db.connect(tmp_path / "t.db")
     (tmp_path / "schools.csv").write_text("old")
