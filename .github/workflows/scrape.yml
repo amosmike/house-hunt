@@ -46,7 +46,9 @@ jobs:
       - name: Scrape, score and export
         run: python -u -m house_hunt scrape
 
-      - name: Rate condition from the photos
+      - name: Rate condition and land from the photos
+        id: rate
+        continue-on-error: true   # the data is still saved; the last step then fails the run
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
@@ -55,6 +57,7 @@ jobs:
             exit 0
           fi
           npm install -g @anthropic-ai/claude-code
+          python -u -m house_hunt condition --check
           python -u -m house_hunt condition --limit 60
 
       - name: Build the dashboard
@@ -97,3 +100,9 @@ jobs:
           git add data reports
           git diff --cached --quiet || git commit -m "Scrape $(TZ=Europe/London date +%F)"
           git push
+
+      - name: Report a failed rating
+        if: always() && steps.rate.outcome == 'failure'
+        run: |
+          echo "::error::New houses were not rated. See the rating step: if the Claude login failed, run 'claude setup-token' and update the CLAUDE_CODE_OAUTH_TOKEN secret."
+          exit 1

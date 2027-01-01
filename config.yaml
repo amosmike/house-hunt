@@ -65,6 +65,7 @@ email:
   new_within_days: 7
   max_per_section: 15
   top_still_available: 5
+  max_land: 5                # new farms and houses with land
 
 # Where each area is. Your 0-10 ratings for them are AREA_RATINGS in .env.
 # A listing on one of an area's `streets` goes there, else to the area named in its address,

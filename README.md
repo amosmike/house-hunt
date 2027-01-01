@@ -12,7 +12,7 @@ Houses only (detached, semi-detached, terraced). The budget, search location, ar
 
 ## What you get
 
-- **A weekly email** (Saturday morning): a read on whether it is a good time to buy, then new listings best score first, each with a recommended offer, price drops, the best ones still available, and anything on your shortlist that has gone.
+- **A weekly email** (Saturday morning): a read on whether it is a good time to buy, then new listings best score first, each with a recommended offer, farms and houses with land, price drops, the best ones still available, and anything on your shortlist that has gone.
 - **`data/buy.csv` and `data/rent.csv`**: every listing ever tracked, ranked, with its link, price per m², score breakdown and the reasons behind it. GitHub shows these as searchable tables.
 - **`data/land.csv`**: farms, and houses with room to grow food and keep a few hens, up to about 10 miles out. See "Farms and land" below.
 - **`data/market.csv`** and **`data/market_series.csv`**: whether conditions favour buyers, and the mortgage-rate and price history behind it.
@@ -147,7 +147,7 @@ The workflow in `.github/workflows/scrape.yml` scrapes daily, emails on Saturday
 
 It needs one repository secret (Settings → Secrets and variables → Actions): `HOUSE_HUNT_ENV`, holding the whole contents of your `.env`. Without it the run stops before scraping. Update the secret whenever you change `.env`.
 
-To rate condition it also needs `CLAUDE_CODE_OAUTH_TOKEN`, a token from running `claude setup-token`, which uses a Claude subscription rather than an API key. Without it the run still works, and new houses stay unrated. Each run rates up to 60 houses.
+To rate condition it also needs `CLAUDE_CODE_OAUTH_TOKEN`, a token from running `claude setup-token`, which uses a Claude subscription rather than an API key. Without it the run still works, and new houses stay unrated. If the token stops working, the day's data is still saved but the run is marked as failed, so GitHub emails you; `python -m house_hunt condition --check` tests the login. Each run rates up to 60 houses.
 
 Two Claude scheduled tasks read the committed data and send the weekly emails through Gmail on Saturdays (UK time): "Chester house hunt email" at 9:41, with the sweet spot houses to buy, and "Chester rentals email" at 9:52. Without the secrets below, the workflow only saves its own version of the email to `reports/`.
 

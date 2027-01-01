@@ -747,3 +747,24 @@ def test_dashboard_builds_before_there_is_any_land_data(tmp_path):
         if name != "land":
             (tmp_path / f"{name}.csv").write_text("id,address\n")
     assert '"land": ""' in dashboard.build(tmp_path, tmp_path / "d.html", TODAY).read_text()
+
+
+def test_login_check_raises_when_claude_cannot_be_reached(monkeypatch):
+    condition.check_login("m", run=lambda *a: (None, 0.0))
+    monkeypatch.setenv("CLAUDE_BIN", "/nonexistent/claude")
+    with pytest.raises(condition.StopRating):
+        condition.check_login("m")
+
+
+def test_email_has_a_land_section_with_its_own_scores(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    for i, land, auction in ((1, 9, False), (2, 8, True), (3, 2, False)):
+        db.upsert_from_search(conn, _item(id=i, channel="land", lat=53.19, lon=-2.89, auction=auction), "2026-12-29")
+        conn.execute("UPDATE listings SET land = ?, land_acres = 1.5, condition = 6 WHERE id = ?", (land, i))
+    weights = {**BUY_CFG["weights"], "preference": 0, "condition": 0}
+    cfg = {"areas": AREAS, "buy": {**BUY_CFG, "weights": weights}, "rent": RENT_CFG, "land": LAND_CFG}
+    pipeline.rescore(conn, cfg, TODAY, {})
+    digest = report.build_digest(conn, cfg, {}, TODAY)
+    assert [r["id"] for r in digest["land"]["new"]] == [1, 2] and digest["buy"]["new"] == []
+    html = report.render(digest)[1]
+    assert "Farms and houses with land" in html and "1.5 acres" in html and "For sale by auction" in html

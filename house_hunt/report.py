@@ -122,10 +122,14 @@ def build_digest(conn: sqlite3.Connection, cfg: dict, notes: dict[int, dict], to
                  assessment: dict | None = None) -> dict:
     email_cfg = cfg.get("email", {})
     since = (today - timedelta(days=email_cfg.get("new_within_days", 7))).isoformat()
-    limit = email_cfg.get("max_per_section", 15)
     sections = {}
-    for channel in ("buy", "rent"):
-        rows = load(conn, channel, notes)
+    for channel in ("buy", "land", "rent"):
+        if channel == "land":  # the top of a longer list, much of it also under "To buy"
+            limit = email_cfg.get("max_land", 5)
+            rows = load_land(conn, notes, cfg["land"]["min_score"]) if cfg.get("land") else []
+        else:
+            limit = email_cfg.get("max_per_section", 15)
+            rows = load(conn, channel, notes)
         active = [r for r in rows if r["status"] == "active" and r["my_status"] != "rejected"]
         new = [r for r in active if r["first_seen"] > since]
         new_ids = {r["id"] for r in new}
@@ -140,7 +144,7 @@ def build_digest(conn: sqlite3.Connection, cfg: dict, notes: dict[int, dict], to
 
         shown = new_ids | {r["id"] for r in drops}
         gone = [r for r in rows if r["status"] == "removed" and (r["removed_on"] or "") > since]
-        sold = [r for r in rows if r["sold_price"]]
+        sold = [r for r in rows if r["sold_price"] and channel != "land"]
         sections[channel] = {
             "active_count": len(active),
             "new": new[:limit],
@@ -155,7 +159,8 @@ def build_digest(conn: sqlite3.Connection, cfg: dict, notes: dict[int, dict], to
             "sold_count": len(sold),
             "sold_avg_vs_asking": sum(r["sold_price"] / r["price"] - 1 for r in sold) / len(sold) if sold else None,
         }
-    return {"today": today, "since": date.fromisoformat(since), "buy": sections["buy"], "rent": sections["rent"],
+    return {"today": today, "since": date.fromisoformat(since), "buy": sections["buy"], "land": sections["land"],
+            "rent": sections["rent"],
             "market": assessment,
             "lisa_cap": cfg["buy"].get("lisa_price_cap", 450000), "weights": {c: cfg[c]["weights"] for c in ("buy", "rent")}}
 

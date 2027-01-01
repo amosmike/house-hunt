@@ -20,16 +20,18 @@
         {%- if old_price %} <span style="font-size:13px;font-weight:normal;color:#9a3324;">down from {{ old_price|money }}</span>{% endif %}
         {%- if r.price_qualifier %} <span style="font-size:13px;font-weight:normal;color:#6b6960;">{{ r.price_qualifier }}</span>{% endif %}
       </div>
-      {%- if channel == 'buy' %}
+      {%- if channel != 'rent' %}
       <div style="font-size:13px;margin-top:6px;line-height:1.5;background:#f4f3ee;border-radius:6px;padding:8px 10px;">{{ r.offer_why }}{% if r.lisa_gap == 0 %} LISA: yes.{% endif %}</div>
       {%- endif %}
       <div style="font-size:13px;color:#44423b;margin-top:6px;line-height:1.5;">
-        {%- for s in (r.signal_list[1:] if channel == 'buy' else r.signal_list) %}&bull; {{ s }}<br>{% endfor -%}
+        {%- for s in (r.signal_list[1:] if channel != 'rent' else r.signal_list) %}&bull; {{ s }}<br>{% endfor -%}
       </div>
       <div style="font-size:11px;color:#8b897f;margin-top:6px;">
+        {% if channel == 'land' %}Land {{ r.land|round|int }}/10{% if r.land_acres %} &middot; {{ '%.2g'|format(r.land_acres) }} acres{% endif %}{% if r.miles is not none %} &middot; {{ r.miles }} miles from Chester{% endif %}
+        {%- else %}
         Area {{ (r.score_area * 10)|round|int }}/10 &middot; Value {{ (r.score_value * 10)|round|int }}/10
         {%- if channel == 'buy' %} &middot; Haggle {{ (r.score_negotiability * 10)|round|int }}/10 &middot; LISA {{ (r.score_lisa * 10)|round|int }}/10 &middot; Sweet spot {{ (r.score_preference * 10)|round|int }}/10 &middot; Condition {% if r.condition is not none %}{{ r.condition|round|int }}/10{% else %}not rated{% endif %}
-        {%- else %} &middot; Extras {{ (r.score_extras * 10)|round|int }}/10{% endif %}
+        {%- else %} &middot; Extras {{ (r.score_extras * 10)|round|int }}/10{% endif %}{% endif %}
         {%- if r.my_note %} &middot; Your note: {{ r.my_note }}{% endif %}
       </div>
     </td>
@@ -100,12 +102,16 @@
 {%- endif %}
 
 {{ section('To buy', buy, 'buy') }}
+{%- if land.active_count %}
+{{ section('Farms and houses with land', land, 'land') }}
+{%- endif %}
 {{ section('To rent', rent, 'rent') }}
 
 <div style="font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#8b897f;line-height:1.6;margin:28px 0 16px;border-top:1px solid #e3e1da;padding-top:12px;">
 <b>How the score works.</b> Out of 100.
 Buying: area {{ (weights.buy.area * 100)|round|int }}%, price per m&sup2; against similar homes {{ (weights.buy.value * 100)|round|int }}%, how likely a low offer lands {{ (weights.buy.negotiability * 100)|round|int }}%, fit with the {{ lisa_cap|money }} LISA cap {{ (weights.buy.lisa * 100)|round|int }}%, your sweet spot of house type and bedrooms {{ (weights.buy.preference * 100)|round|int }}%, condition {{ (weights.buy.condition * 100)|round|int }}%.
 Condition is judged by Claude from the listing photos, which flatter a house and cannot show damp, wiring or the roof; a rough cost for the work is added to the price before it is compared.
+Farms and land is a separate list with its own score, mostly for how much room there is to grow food and keep a few hens. Check the deeds: some ban poultry.
 Renting: area {{ (weights.rent.area * 100)|round|int }}%, rent against other homes with the same bedrooms {{ (weights.rent.value * 100)|round|int }}%, parking and pets {{ (weights.rent.extras * 100)|round|int }}%.
 Sold prices are HM Land Registry's, shown for reference; they carry no floor area, so they do not move the score.
 The offer on each house is a rule of thumb, not a valuation: it starts from what homes typically go for against asking, then moves with time on the market, reductions, the listing's wording and how the price compares with similar homes.

@@ -23,6 +23,7 @@ def main() -> None:
     p_condition.add_argument("--limit", type=int, default=None, help="rate at most this many, best ranked first")
     p_condition.add_argument("--only", choices=("buy", "land"), help="just one of the two searches")
     p_condition.add_argument("--dry-run", action="store_true", help="say what would be rated, without calling Claude")
+    p_condition.add_argument("--check", action="store_true", help="only test that Claude can be reached and is logged in")
     p_condition.add_argument("--redo", action="store_true", help="rate again even if the photos have not changed")
     sub.add_parser("sold", help="refresh Land Registry sold prices now, then re-score")
     sub.add_parser("market", help="refresh mortgage rates and the house price index now, then re-score")
@@ -44,7 +45,15 @@ def main() -> None:
     if args.command == "dashboard":
         print(f"Built {dashboard.build(args.db.parent, ROOT / 'reports' / 'dashboard.html', today)}")
         return
+    if args.command == "condition" and args.check:
+        try:
+            condition.check_login(cfg["condition"].get("model", condition.DEFAULT_MODEL))
+        except (condition.StopRating, condition.RatingError) as error:
+            raise SystemExit(f"Claude could not be reached, so no house can be rated: {error}") from None
+        print("Claude login works")
+        return
     conn = db.connect(args.db)
+    stopped = None
 
     if args.command == "condition" and args.dry_run:
         todo = condition.to_rate(conn, args.redo, args.only)
@@ -55,7 +64,9 @@ def main() -> None:
         if args.command == "scrape":
             pipeline.scrape(conn, cfg, today, args.max_details)
         elif args.command == "condition":
-            print(f"[condition] {condition.rate(conn, cfg, today.isoformat(), args.limit, args.redo, args.only)}")
+            summary = condition.rate(conn, cfg, today.isoformat(), args.limit, args.redo, args.only)
+            stopped = summary.get("stopped")
+            print(f"[condition] {summary}")
         elif args.command == "sold":
             print(f"Loaded {sold.refresh(conn, cfg, today, force=True)} Land Registry sales")
             print(f"Matched {sold.match_sales(conn, today)} tracked houses to their sale")
@@ -70,6 +81,8 @@ def main() -> None:
         print(f"Wrote buy.csv, rent.csv, land.csv, sold.csv, market.csv and market_series.csv to {args.db.parent}")
         print(f"Market: {assessment['verdict']} ({assessment['for_buyers']} good for buyers, "
               f"{assessment['for_sellers']} bad, {assessment['neutral']} neutral)")
+        if stopped:  # after the export, so what was rated is kept
+            raise SystemExit(f"Rating stopped early: {stopped}")
     else:
         subject, html = report.render(report.build_digest(conn, cfg, notes, today, market.assess(conn, cfg, today)))
         out = ROOT / "reports" / f"{today.isoformat()}.html"

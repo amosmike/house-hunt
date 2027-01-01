@@ -23,6 +23,7 @@ from .rightmove import USER_AGENT, Client, Gone, ParseError, fetch_detail
 PARTS = {"kitchen": 0.30, "bathroom": 0.25, "decor": 0.25, "exterior": 0.20}
 MIN_PARTS = 2         # fewer than this on show is not enough to judge a house by
 MAX_PHOTOS = 24
+DEFAULT_MODEL = "claude-sonnet-5-5"
 PHOTO_HOST = "media.rightmove.co.uk"
 IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif", "image/webp"}
 TIMEOUT_S = 240
@@ -191,9 +192,18 @@ def parse_stream(stdout: str, stderr: str = "") -> tuple[object, float]:
 
 def ask_claude(content: list[dict], model: str) -> tuple[object, float]:
     """One call on the Claude subscription. No tools, so nothing in a listing can make it do anything."""
-    argv = [os.environ.get("CLAUDE_BIN", "claude"), "-p", "--model", model, "--system-prompt", PROMPT,
+    return _claude(content, model, "--system-prompt", PROMPT, "--json-schema", json.dumps(SCHEMA))
+
+
+def check_login(model: str, run=None) -> None:
+    """The smallest possible call, to find out now if the login has stopped working. Raises if it has."""
+    (run or _claude)([{"type": "text", "text": "Reply with the word OK."}], model, "--system-prompt", "Reply in one word.")
+
+
+def _claude(content: list[dict], model: str, *options: str) -> tuple[object, float]:
+    argv = [os.environ.get("CLAUDE_BIN", "claude"), "-p", "--model", model, *options,
             "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-            "--json-schema", json.dumps(SCHEMA), "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+            "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
             "--no-session-persistence", "--max-turns", "4"]
     message = json.dumps({"type": "user", "message": {"role": "user", "content": content}}) + "\n"
     env = {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
@@ -243,7 +253,7 @@ def to_rate(conn: sqlite3.Connection, redo: bool = False, only: str | None = Non
 def rate(conn: sqlite3.Connection, cfg: dict, today: str, limit: int | None = None, redo: bool = False,
          only: str | None = None, client: Client | None = None, ask=ask_claude, fetch=fetch_image) -> dict:
     settings = cfg.get("condition") or {}
-    model = settings.get("model", "claude-sonnet-5-5")
+    model = settings.get("model", DEFAULT_MODEL)
     todo = to_rate(conn, redo, only)[:limit]
     summary = {"to_rate": len(todo), "rated": 0, "failed": 0, "cost_usd": 0.0}
 
