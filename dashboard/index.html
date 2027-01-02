@@ -78,7 +78,6 @@
 
   <nav class="hh-tabs" role="tablist" aria-label="Sections">
     <button class="hh-tab" role="tab" data-tab="buy" aria-selected="true" aria-controls="buy">To buy</button>
-    <button class="hh-tab" role="tab" data-tab="map" aria-selected="false" aria-controls="map">Map</button>
     <button class="hh-tab" role="tab" data-tab="land" aria-selected="false" aria-controls="land">Farms and land</button>
     <button class="hh-tab" role="tab" data-tab="rent" aria-selected="false" aria-controls="rent">To rent</button>
     <button class="hh-tab" role="tab" data-tab="sold" aria-selected="false" aria-controls="sold">Sold prices</button>
@@ -87,11 +86,36 @@
 
   <section class="hh-section" id="buy" role="tabpanel">
     <div class="hh-tiles">
-      <div class="hh-card" id="buy-tile-count"><div class="hh-num dash-skeleton" data-draw="buy-count" data-source="buy_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">on the market: freehold, garden, parking, within budget</div></div>
+      <div class="hh-card" id="buy-tile-count"><div class="hh-num dash-skeleton" data-draw="buy-count" data-source="buy_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">on the market: freehold, garden, parking, within budget, up to 35 minutes' walk from Chester station</div></div>
       <div class="hh-card" id="buy-tile-sweet"><div class="hh-num dash-skeleton" data-draw="buy-sweet" data-source="buy_summary" data-field="sweet_spot" data-row="0">—</div><div class="hh-label">★ in the sweet spot: a house type you prefer with at least the bedrooms you want</div></div>
       <div class="hh-card" id="buy-tile-lisa"><div class="hh-num dash-skeleton" data-draw="buy-lisa" data-source="buy_summary" data-field="under_cap" data-row="0">—</div><div class="hh-label">asking £450,000 or less, so a LISA can be used as listed</div></div>
       <div class="hh-card" id="buy-tile-price"><div class="hh-num dash-skeleton" data-draw="buy-median" data-source="buy_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median asking price</div></div>
       <div class="hh-card" id="buy-tile-sqm"><div class="hh-num dash-skeleton" data-draw="buy-sqm" data-source="buy_summary" data-field="median_per_sqm" data-row="0">—</div><div class="hh-label">median asking price per m², from the <span data-draw="buy-sized" data-source="buy_summary" data-field="with_size" data-row="0">—</span> listings with a known floor area</div></div>
+    </div>
+
+    <div class="hh-card" id="buy-map-card" data-embeddable>
+      <h2 class="hh-h2">Where the houses to buy are</h2>
+      <p class="hh-note">Each dot is a house, coloured as the key below the map shows. The filters on the list further down apply here too. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. The green outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools.</p>
+      <div class="hh-controls">
+        <label>Colour by <select class="dash-select" id="buy-map-colour" aria-label="Colour by">
+          <option value="score">Score</option>
+          <option value="schools">Schools</option>
+          <option value="condition">Condition</option>
+          <option value="price">Price</option>
+          <option value="size_sqm">Size</option>
+          <option value="flood">Flood risk</option>
+          <option value="noise">Noise</option>
+        </select></label>
+        <label>Catchments <select class="dash-select" id="buy-map-catchments" aria-label="School catchments">
+          <option value="">Hide</option>
+          <option value="primary">Primary schools</option>
+          <option value="secondary">Secondary schools</option>
+        </select></label>
+        <label><input type="checkbox" id="buy-map-walks" checked> Walk to the station</label>
+      </div>
+      <div class="hh-chart hh-map" data-draw="buy-map" data-source="buy map"></div>
+      <p class="hh-empty" id="buy-map-error" hidden>The map could not be loaded.</p>
+      <p class="hh-note hh-credit">Map data and walking times © OpenStreetMap contributors. Flood risk: Environment Agency; noise: Defra; both open government data, England only. Catchments: Cheshire West and Chester Council; they stop at the county boundary.</p>
     </div>
 
     <div class="hh-card" id="buy-chart-card" data-embeddable>
@@ -146,18 +170,21 @@
     </div>
   </section>
 
-  <section class="hh-section" id="map" role="tabpanel" hidden>
-    <div class="hh-card" id="map-card" data-embeddable>
-      <h2 class="hh-h2">Where the houses are</h2>
-      <p class="hh-note">Each dot is a house on the market, coloured as the key below the map shows. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools. Where two overlap the shade doubles up, and there is a choice of schools. The outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings.</p>
+  <section class="hh-section" id="land" role="tabpanel" hidden>
+    <div class="hh-tiles">
+      <div class="hh-card" id="land-tile-count"><div class="hh-num dash-skeleton" data-draw="land-count" data-source="land_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">houses for sale with room to grow food and keep a few hens</div></div>
+      <div class="hh-card" id="land-tile-acre"><div class="hh-num dash-skeleton" data-draw="land-acre" data-source="land_summary" data-field="over_half_acre" data-row="0">—</div><div class="hh-label">of them state a plot of half an acre or more</div></div>
+      <div class="hh-card" id="land-tile-median"><div class="hh-num dash-skeleton" data-draw="land-median" data-source="land_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median asking price</div></div>
+      <div class="hh-card" id="land-tile-near"><div class="hh-num dash-skeleton" data-draw="land-near" data-source="land_summary" data-field="nearest_miles" data-row="0">—</div><div class="hh-label">miles from the centre of Chester to the nearest one</div></div>
+    </div>
+
+    <div class="hh-card" id="land-map-card" data-embeddable>
+      <h2 class="hh-h2">Where the farms and houses with land are</h2>
+      <p class="hh-note">Each dot is a house with room to grow food, coloured as the key below the map shows. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. The green outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools.</p>
       <div class="hh-controls">
-        <label>Show <select class="dash-select" id="map-show" aria-label="Which houses">
-          <option value="buy">To buy</option>
-          <option value="land">Farms and land</option>
-          <option value="rent">To rent</option>
-        </select></label>
-        <label>Colour by <select class="dash-select" id="map-colour" aria-label="Colour by">
+        <label>Colour by <select class="dash-select" id="land-map-colour" aria-label="Colour by">
           <option value="score">Score</option>
+          <option value="land">Land</option>
           <option value="schools">Schools</option>
           <option value="condition">Condition</option>
           <option value="price">Price</option>
@@ -165,26 +192,16 @@
           <option value="flood">Flood risk</option>
           <option value="noise">Noise</option>
         </select></label>
-        <label>Catchments <select class="dash-select" id="map-catchments" aria-label="School catchments">
+        <label>Catchments <select class="dash-select" id="land-map-catchments" aria-label="School catchments">
           <option value="">Hide</option>
           <option value="primary">Primary schools</option>
           <option value="secondary">Secondary schools</option>
         </select></label>
-        <label><input type="checkbox" id="map-walks" checked> Walk to the station</label>
-        <label><input type="checkbox" id="map-sweet"> ★ Sweet spot only</label>
+        <label><input type="checkbox" id="land-map-walks" checked> Walk to the station</label>
       </div>
-      <div class="hh-chart hh-map" data-draw="map" data-source="buy land rent map"></div>
-      <p class="hh-empty" id="map-error" hidden>The map could not be loaded.</p>
+      <div class="hh-chart hh-map" data-draw="land-map" data-source="land map"></div>
+      <p class="hh-empty" id="land-map-error" hidden>The map could not be loaded.</p>
       <p class="hh-note hh-credit">Map data and walking times © OpenStreetMap contributors. Flood risk: Environment Agency; noise: Defra; both open government data, England only. Catchments: Cheshire West and Chester Council; they stop at the county boundary.</p>
-    </div>
-  </section>
-
-  <section class="hh-section" id="land" role="tabpanel" hidden>
-    <div class="hh-tiles">
-      <div class="hh-card" id="land-tile-count"><div class="hh-num dash-skeleton" data-draw="land-count" data-source="land_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">houses for sale with room to grow food and keep a few hens</div></div>
-      <div class="hh-card" id="land-tile-acre"><div class="hh-num dash-skeleton" data-draw="land-acre" data-source="land_summary" data-field="over_half_acre" data-row="0">—</div><div class="hh-label">of them state a plot of half an acre or more</div></div>
-      <div class="hh-card" id="land-tile-median"><div class="hh-num dash-skeleton" data-draw="land-median" data-source="land_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median asking price</div></div>
-      <div class="hh-card" id="land-tile-near"><div class="hh-num dash-skeleton" data-draw="land-near" data-source="land_summary" data-field="nearest_miles" data-row="0">—</div><div class="hh-label">miles from the centre of Chester to the nearest one</div></div>
     </div>
 
     <div class="hh-card" id="land-table-card">
@@ -223,6 +240,26 @@
       <div class="hh-card" id="rent-tile-median"><div class="hh-num dash-skeleton" data-draw="rent-median" data-source="rent_summary" data-field="median_rent" data-row="0">—</div><div class="hh-label">median rent a month</div></div>
       <div class="hh-card" id="rent-tile-2bed"><div class="hh-num dash-skeleton" data-draw="rent-2bed" data-source="rent_summary" data-field="median_2bed" data-row="0">—</div><div class="hh-label">median 2-bed rent a month</div></div>
       <div class="hh-card" id="rent-tile-3bed"><div class="hh-num dash-skeleton" data-draw="rent-3bed" data-source="rent_summary" data-field="median_3bed" data-row="0">—</div><div class="hh-label">median 3-bed rent a month</div></div>
+    </div>
+
+    <div class="hh-card" id="rent-map-card" data-embeddable>
+      <h2 class="hh-h2">Where the houses to rent are</h2>
+      <p class="hh-note">Each dot is a house, coloured as the key below the map shows. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. The green outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools.</p>
+      <div class="hh-controls">
+        <label>Colour by <select class="dash-select" id="rent-map-colour" aria-label="Colour by">
+          <option value="score">Score</option>
+          <option value="price">Rent</option>
+        </select></label>
+        <label>Catchments <select class="dash-select" id="rent-map-catchments" aria-label="School catchments">
+          <option value="">Hide</option>
+          <option value="primary">Primary schools</option>
+          <option value="secondary">Secondary schools</option>
+        </select></label>
+        <label><input type="checkbox" id="rent-map-walks" checked> Walk to the station</label>
+      </div>
+      <div class="hh-chart hh-map" data-draw="rent-map" data-source="rent map"></div>
+      <p class="hh-empty" id="rent-map-error" hidden>The map could not be loaded.</p>
+      <p class="hh-note hh-credit">Map data and walking times © OpenStreetMap contributors. Catchments: Cheshire West and Chester Council; they stop at the county boundary.</p>
     </div>
 
     <div class="hh-card" id="rent-table-card">
@@ -607,19 +644,19 @@
     const areas = d.status === 'ok' ? Array.from(d3.rollup(active(d.data), (v) => v.length, (r) => r.area)).sort((a, b) => d3.ascending(a[0], b[0])) : [];
     sel.replaceChildren(new Option('All areas', ''), ...areas.map(([area, n]) => new Option(area + ' (' + n + ')', area)));
     sel.value = state.area;
-    sel.onchange = () => { state.area = sel.value; dash.draw('buy-rows'); dash.draw('buy-scatter'); };
+    sel.onchange = () => { state.area = sel.value; dash.draw('buy-rows'); dash.draw('buy-scatter'); dash.draw('buy-map'); };
   });
 
   const sort = document.getElementById('buy-sort');
   if (sort) sort.addEventListener('change', () => { state.sort = sort.value; dash.draw('buy-rows'); });
   const lisaOnly = document.getElementById('buy-lisa-only');
-  if (lisaOnly) lisaOnly.addEventListener('change', () => { state.lisaOnly = lisaOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); });
+  if (lisaOnly) lisaOnly.addEventListener('change', () => { state.lisaOnly = lisaOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); dash.draw('buy-map'); });
 
   const dryOnly = document.getElementById('buy-dry-only');
-  if (dryOnly) dryOnly.addEventListener('change', () => { state.dryOnly = dryOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); });
+  if (dryOnly) dryOnly.addEventListener('change', () => { state.dryOnly = dryOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); dash.draw('buy-map'); });
 
   const sweetOnly = document.getElementById('buy-sweet-only');
-  if (sweetOnly) sweetOnly.addEventListener('change', () => { state.sweetOnly = sweetOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); });
+  if (sweetOnly) sweetOnly.addEventListener('change', () => { state.sweetOnly = sweetOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); dash.draw('buy-map'); });
 
   dash.draw('land-rows', (tbody) => {
     const d = dash.data('land');
@@ -886,24 +923,19 @@
 </script>
 
 <script>
-  // The map. A Claude page cannot load map tiles, so the background is drawn from map.csv.
-  const { num, money, state, sweet, active, safeUrl } = window.hh;
-  const view = state.map = { show: 'buy', colour: 'score', catchments: '', walks: true, sweet: false, zoom: {}, picked: null };
-  const NOT_RATED = ['schools', 'condition', 'size_sqm', 'flood', 'noise'];   // for rentals
+  // The maps, one on each tab that lists houses. A Claude page cannot load map tiles, so the background is drawn from map.csv.
+  const { num, money, active, safeUrl, buyRows } = window.hh;
   const SQUASH = Math.cos(53.19 * Math.PI / 180);
   const ONE = d3.format('.1f');
   const METRICS = {
     score: { label: 'Score', format: (v) => d3.format('.0f')(v) },
     schools: { label: 'Schools out of 10', format: (v) => d3.format('~')(v), steps: [2, 4, 6, 8] },
+    land: { label: 'Land out of 10', format: (v) => d3.format('~')(v), steps: [7, 8, 9] },
     condition: { label: 'Condition out of 10', format: (v) => d3.format('~')(v), steps: [4, 5, 6, 7] },
     price: { label: 'Asking price', format: (v) => money(v) },
     size_sqm: { label: 'Floor area, m²', format: (v) => d3.format('.0f')(v), steps: [70, 90, 110, 140] },
     flood: { label: 'Flood risk', levels: ['Very low', 'Low', 'Medium', 'High'] },
     noise: { label: 'Road and railway noise', levels: ['Low', 'Medium', 'High'] },
-  };
-  const reading = (r) => {
-    const { levels } = METRICS[view.colour], level = levels ? levels.indexOf(r[view.colour]) : 0;
-    return levels ? (level < 0 ? null : level) : num(r[view.colour]);
   };
   // One hue from faint to strong, mixed with the page's own colours so that it follows light and dark.
   const ramp = (colour) => [
@@ -946,205 +978,203 @@
     }
     return out;
   };
-  const facts = (r) => [money(r.price) + (view.show === 'rent' ? ' a month' : ''), num(r.bedrooms) === null ? '' : r.bedrooms + '-bed ' + (r.property_type || '').toLowerCase(),
-    num(r.score) === null ? '' : 'score ' + ONE(num(r.score)), num(r.condition) === null ? '' : 'condition ' + ONE(num(r.condition)),
-    num(r.schools) === null ? '' : 'schools ' + ONE(num(r.schools)), num(r.size_sqm) === null ? '' : d3.format('.0f')(num(r.size_sqm)) + ' m²',
-    r.flood ? 'flood risk ' + r.flood.toLowerCase() : '', r.noise ? 'noise ' + r.noise.toLowerCase() : ''].filter(Boolean).join(' · ');
 
-  dash.draw('map', (el) => {
-    const source = dash.data(view.show), base = dash.data('map');
-    if (source.status !== 'ok' || el.clientWidth === 0) return;
-    let houses = active(source.data).filter((r) => num(r.lat) !== null && num(r.lon) !== null);
-    const everywhere = houses;
-    if (view.sweet && view.show === 'buy') houses = houses.filter(sweet);
-    const shapes = base.status === 'ok' ? background(base.data) : [];
-    const width = el.clientWidth, height = Math.max(420, Math.min(640, width * 0.62));
-
-    // Fit every house for sale in, whatever the filters, so the map keeps still as they change.
-    const [west, east] = d3.extent(everywhere, (r) => +r.lon), [south, north] = d3.extent(everywhere, (r) => +r.lat);
-    const k = everywhere.length ? Math.min((width - 70) / Math.max(0.02, (east - west) * SQUASH), (height - 70) / Math.max(0.02, north - south)) : 1;
-    const X = (lon) => width / 2 + (lon - (west + east) / 2) * SQUASH * k;
-    const Y = (lat) => height / 2 - (lat - (south + north) / 2) * k;
-    const path = (f, close) => f.lines.map((line) => 'M' + line.map(([lon, lat]) => X(lon).toFixed(1) + ' ' + Y(lat).toFixed(1)).join('L') + (close ? 'Z' : '')).join('');
-
-    const metric = METRICS[view.colour];
-    const values = everywhere.map(reading).filter((v) => v !== null);
-    let steps = metric.levels ? d3.range(1, metric.levels.length) : metric.steps;
-    if (!steps) {
-      const [low, high] = d3.extent(values);
-      steps = values.length ? d3.ticks(low, high, 5).filter((t) => t > low && t < high).slice(-4) : [1];
-    }
-    const colour = d3.scaleThreshold(steps, PINS), strength = d3.scaleThreshold(GRADES, STRENGTH);
-
-    const svg = d3.create('svg').attr('viewBox', [0, 0, width, height]).attr('height', height).attr('role', 'img')
-      .attr('aria-label', 'Map of ' + houses.length + ' houses in and around Chester, coloured by ' + metric.label.toLowerCase());
-    const ground = svg.append('g');
-    for (const [kind, stroke, size, fill] of LAYERS) {
-      ground.append('g').selectAll('path').data(shapes.filter((f) => f.kind === kind)).join('path').attr('d', (f) => path(f, Boolean(fill)))
-        .style('stroke', stroke).style('stroke-width', size + 'px').style('fill', fill || 'none').style('fill-rule', 'evenodd');
-    }
-    const areas = view.catchments ? shapes.filter((f) => f.kind === 'catchment_' + view.catchments) : [];
-    const tip = document.createElement('div');
-    tip.className = 'hh-tip';
-    tip.hidden = true;
-    const tell = (event, title, text) => {
-      const b = document.createElement('b'), span = document.createElement('span');
-      b.textContent = title; span.textContent = text;
-      tip.replaceChildren(b, span);
-      tip.hidden = false;
-      const [x, y] = d3.pointer(event, el);
-      tip.style.left = Math.max(0, Math.min(x + 14, width - tip.offsetWidth - 4)) + 'px';
-      tip.style.top = (y + tip.offsetHeight + 20 > height ? y - tip.offsetHeight - 10 : y + 14) + 'px';
+  const drawMap = (show) => {
+    const view = { colour: 'score', catchments: '', walks: true, zoom: null, picked: null };
+    const reading = (r) => {
+      const { levels } = METRICS[view.colour], level = levels ? levels.indexOf(r[view.colour]) : 0;
+      return levels ? (level < 0 ? null : level) : num(r[view.colour]);
     };
-    const quiet = () => { tip.hidden = true; };
-    ground.append('g').selectAll('path').data(areas).join('path').attr('d', (f) => path(f, true))
-      .style('fill', AREA).style('fill-opacity', (f) => (num(f.results) === null ? 0 : strength(num(f.results)))).style('fill-rule', 'evenodd').style('pointer-events', 'all')
-      .style('stroke', 'var(--color-fg-muted)').style('stroke-width', '1px')
-      .on('pointermove', (event, f) => tell(event, f.name, num(f.results) === null ? 'No results yet' : 'Results ' + ONE(num(f.results)) + ' out of 10'))
-      .on('pointerleave', quiet);
+    const facts = (r) => [money(r.price) + (show === 'rent' ? ' a month' : ''), num(r.bedrooms) === null ? '' : r.bedrooms + '-bed ' + (r.property_type || '').toLowerCase(),
+      num(r.score) === null ? '' : 'score ' + ONE(num(r.score)), num(r.condition) === null ? '' : 'condition ' + ONE(num(r.condition)),
+      num(r.schools) === null ? '' : 'schools ' + ONE(num(r.schools)), num(r.size_sqm) === null ? '' : d3.format('.0f')(num(r.size_sqm)) + ' m²',
+      r.flood ? 'flood risk ' + r.flood.toLowerCase() : '', r.noise ? 'noise ' + r.noise.toLowerCase() : ''].filter(Boolean).join(' · ');
 
-    const walks = view.walks ? shapes.filter((f) => f.kind.startsWith('walk_')) : [];
-    const stations = view.walks ? shapes.filter((f) => f.kind === 'station') : [];
-    ground.append('g').selectAll('path').data(walks).join('path').attr('d', (f) => path(f, true))
-      .style('fill', WALK).style('fill-opacity', 0.07).style('fill-rule', 'evenodd').style('pointer-events', 'none')
-      .style('stroke', WALK).style('stroke-width', '2px').style('stroke-dasharray', (f) => (f.kind === 'walk_20' ? null : '6 5'));
+    dash.draw(show + '-map', (el) => {
+      const source = dash.data(show), base = dash.data('map');
+      if (source.status !== 'ok' || el.clientWidth === 0) return;
+      const placed = (rows) => rows.filter((r) => num(r.lat) !== null && num(r.lon) !== null);
+      const everywhere = placed(active(source.data)), houses = show === 'buy' ? placed(buyRows() || []) : everywhere;
+      const shapes = base.status === 'ok' ? background(base.data) : [];
+      const width = el.clientWidth, height = Math.max(420, Math.min(640, width * 0.62));
 
-    // Labels give way to each other: schools first when catchments are on, then bigger places.
-    const middle = (f) => {
-      const ring = f.lines.reduce((a, b) => (b.length > a.length ? b : a));
-      return [d3.mean(d3.extent(ring, (p) => p[0])), d3.mean(d3.extent(ring, (p) => p[1]))];
-    };
-    const names = [
-      ...stations.map((f) => ({ text: f.name, at: f.lines[0][0], size: 12, from: 0, strong: true, mark: true })),
-      ...walks.map((f) => ({ text: f.kind.slice(5) + ' min walk', at: d3.greatest(f.lines.flat(), (p) => p[1]), size: 12, from: 0, strong: true })),
-      ...areas.map((f) => ({ text: f.name.replace(/, A .*| and (Sixth Form|Nursery|Pre-School).*/, '').replace(/ (Church of England|CofE|Community|Primary|High|School|Academy|College)\b/g, ''), at: middle(f), size: 12, from: 0, strong: true })),
-      ...PLACES.flatMap((kind, i) => shapes.filter((f) => f.kind === kind && f.name).map((f) => ({
-        text: f.name, at: f.lines[0][0], size: i < 2 ? 14 : 12, from: kind === 'neighbourhood' ? 2 : 0 })))];
-    // Houses on the same spot are fanned out around it.
-    const spots = d3.group(houses, (r) => r.lat + ',' + r.lon);
-    const pins = Array.from(spots.values()).flatMap((group) => group.map((r, i) => ({ r, x: X(+r.lon), y: Y(+r.lat),
-      dx: 8.5 * Math.sqrt(i) * Math.cos(i * 2.4), dy: 8.5 * Math.sqrt(i) * Math.sin(i * 2.4) })))
-      .sort((a, b) => d3.ascending(reading(a.r), reading(b.r)));
-    const labels = svg.append('g');
-    const card = document.createElement('div');
-    card.className = 'hh-house';
-    const describe = () => {
-      const r = houses.find((h) => h.id === view.picked);
-      card.hidden = !r;
-      if (!r) return;
-      const url = safeUrl(r.url), name = document.createElement(url ? 'a' : 'b');
-      if (url) { name.href = url; name.target = '_blank'; name.rel = 'noopener noreferrer'; }
-      name.textContent = r.address;
-      const line = (text) => { const div = document.createElement('div'); div.textContent = text; return div; };
-      card.replaceChildren(name, line(facts(r)), ...[r.offer_why, r.condition_why, r.land_why, ...(r.school_notes || '').split(' | '), ...(r.around || '').split(' | ')].filter(Boolean).map(line));
-    };
-    // The picked house also gets a small card beside its dot, with the link to the listing.
-    const pop = document.createElement('div');
-    pop.className = 'hh-tip hh-pop';
-    pop.hidden = true;
-    const pick = (id) => {
-      view.picked = id;
-      dots.classed('hh-picked', (q) => q.r.id === id);
-      quiet();
-      describe();
-      showPop();
-    };
-    const movePop = () => {
-      const p = pins.find((q) => q.r.id === view.picked), t = d3.zoomTransform(svg.node());
-      const x = p ? t.applyX(p.x) + p.dx : -1, y = p ? t.applyY(p.y) + p.dy : -1;
-      pop.hidden = !p || x < 0 || y < 0 || x > width || y > height;
-      if (pop.hidden) return;
-      pop.style.left = Math.max(4, Math.min(x + 12, width - pop.offsetWidth - 50)) + 'px';
-      pop.style.top = (y + pop.offsetHeight + 16 > height ? Math.max(4, y - pop.offsetHeight - 12) : y + 12) + 'px';
-    };
-    const showPop = () => {
-      const r = houses.find((h) => h.id === view.picked);
-      if (r) {
-        const title = document.createElement('b'), text = document.createElement('span'), close = document.createElement('button'), url = safeUrl(r.url);
-        title.textContent = r.address; text.textContent = facts(r);
-        close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Close');
-        close.addEventListener('click', () => pick(null));
-        pop.replaceChildren(title, text, close);
-        if (url) {
-          const link = document.createElement('a');
-          link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Open the listing on Rightmove ↗';
-          pop.append(document.createElement('br'), link);
-        }
+      // Fit every house for sale in, whatever the filters, so the map keeps still as they change.
+      const [west, east] = d3.extent(everywhere, (r) => +r.lon), [south, north] = d3.extent(everywhere, (r) => +r.lat);
+      const k = everywhere.length ? Math.min((width - 70) / Math.max(0.02, (east - west) * SQUASH), (height - 70) / Math.max(0.02, north - south)) : 1;
+      const X = (lon) => width / 2 + (lon - (west + east) / 2) * SQUASH * k;
+      const Y = (lat) => height / 2 - (lat - (south + north) / 2) * k;
+      const path = (f, close) => f.lines.map((line) => 'M' + line.map(([lon, lat]) => X(lon).toFixed(1) + ' ' + Y(lat).toFixed(1)).join('L') + (close ? 'Z' : '')).join('');
+
+      const metric = METRICS[view.colour];
+      const values = everywhere.map(reading).filter((v) => v !== null);
+      let steps = metric.levels ? d3.range(1, metric.levels.length) : metric.steps;
+      if (!steps) {
+        const [low, high] = d3.extent(values);
+        steps = values.length ? d3.ticks(low, high, 5).filter((t) => t > low && t < high).slice(-4) : [1];
       }
-      movePop();
-    };
-    const dots = svg.append('g').selectAll('circle').data(pins).join('circle').attr('class', 'hh-pin').attr('r', 6.5)
-      .classed('hh-unknown', (p) => reading(p.r) === null)
-      .style('fill', (p) => (reading(p.r) === null ? null : colour(reading(p.r)))).classed('hh-picked', (p) => p.r.id === view.picked)
-      .on('pointermove', (event, p) => { if (p.r.id === view.picked) quiet(); else tell(event, p.r.address, facts(p.r)); }).on('pointerleave', quiet)
-      .on('click', (event, p) => {
-        pick(view.picked === p.r.id ? null : p.r.id);
-      });
-    const marks = svg.append('g').selectAll('rect').data(stations).join('rect').attr('width', 11).attr('height', 11).attr('rx', 2)
-      .style('fill', WALK).style('stroke', 'var(--color-panel)').style('stroke-width', '1.5px').style('pointer-events', 'none');
+      const colour = d3.scaleThreshold(steps, PINS), strength = d3.scaleThreshold(GRADES, STRENGTH);
 
-    const place = (t) => {
-      ground.attr('transform', t);
-      dots.attr('cx', (p) => t.applyX(p.x) + p.dx).attr('cy', (p) => t.applyY(p.y) + p.dy);
-      marks.attr('x', (f) => t.applyX(X(f.lines[0][0][0])) - 5.5).attr('y', (f) => t.applyY(Y(f.lines[0][0][1])) - 5.5);
-      movePop();
-      // Each label takes the first free spot at, above or below its place, clear of the dots and of other labels.
-      const taken = pins.map((p) => ({ x: t.applyX(p.x) + p.dx, y: t.applyY(p.y) + p.dy, half: 7, tall: 13 }));
-      const fits = names.filter((n) => {
-        const x = t.applyX(X(n.at[0])), y0 = t.applyY(Y(n.at[1])), half = n.text.length * n.size * 0.27 + 3;
-        if (t.k < n.from || x - half < 0 || x + half > width || (x + half > width - 50 && y0 < 130)) return false;
-        const y = (n.mark ? [-10, 20, -22, 32] : [0, -14, 14, -26, 26, -38, 38]).map((d) => y0 + d).find((at) => at > 14 && at < height - 6
-          && !taken.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - (at - 4)) < b.tall));
-        if (y === undefined) return false;
-        taken.push({ x, y: y - 4, half, tall: 17 });
-        n.x = x; n.y = y;
-        return true;
-      });
-      labels.selectAll('text').data(fits, (n) => n.text + n.at).join('text').text((n) => n.text)
-        .attr('x', (n) => n.x).attr('y', (n) => n.y).style('font-size', (n) => n.size + 'px')
-        .style('fill', (n) => (n.strong ? 'var(--color-fg)' : 'var(--color-fg-muted)'));
-    };
-    const zoom = d3.zoom().scaleExtent([0.4, 24]).on('zoom', (event) => { view.zoom[view.show] = event.transform; quiet(); place(event.transform); })
-      // The wheel and one finger still scroll the page.
-      .filter((event) => (event.type === 'wheel' ? event.ctrlKey || event.metaKey : event.touches ? event.touches.length > 1 : !event.button));
-    svg.call(zoom);
-    const buttons = document.createElement('div');
-    buttons.className = 'hh-zoom';
-    for (const [sign, label, act] of [['+', 'Zoom in', () => svg.call(zoom.scaleBy, 1.7)], ['−', 'Zoom out', () => svg.call(zoom.scaleBy, 1 / 1.7)],
-      ['⤢', 'Show every house', () => svg.call(zoom.transform, d3.zoomIdentity)]]) {
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = sign; b.setAttribute('aria-label', label);
-      b.addEventListener('click', act);
-      buttons.append(b);
-    }
-    const legend = document.createElement('div'), second = document.createElement('div');
-    legend.className = second.className = 'hh-key';
-    legend.append(...key(steps, PINS, metric.format, metric.label, '', houses.some((r) => reading(r) === null), metric.levels));
-    if (areas.length) second.append(...key(GRADES, STRENGTH.map((s) => `color-mix(in srgb, ${AREA} ${s * 100}%, var(--color-panel))`), (v) => String(v), 'Catchment results out of 10', 'hh-area', areas.some((f) => num(f.results) === null)));
-    el.replaceChildren(svg.node(), buttons, tip, pop, legend, second, card);
-    describe();
-    svg.call(zoom.transform, view.zoom[view.show] || d3.zoomIdentity);
-    showPop();
-  });
+      const svg = d3.create('svg').attr('viewBox', [0, 0, width, height]).attr('height', height).attr('role', 'img')
+        .attr('aria-label', 'Map of ' + houses.length + ' houses in and around Chester, coloured by ' + metric.label.toLowerCase());
+      const ground = svg.append('g');
+      for (const [kind, stroke, size, fill] of LAYERS) {
+        ground.append('g').selectAll('path').data(shapes.filter((f) => f.kind === kind)).join('path').attr('d', (f) => path(f, Boolean(fill)))
+          .style('stroke', stroke).style('stroke-width', size + 'px').style('fill', fill || 'none').style('fill-rule', 'evenodd');
+      }
+      const areas = view.catchments ? shapes.filter((f) => f.kind === 'catchment_' + view.catchments) : [];
+      const tip = document.createElement('div');
+      tip.className = 'hh-tip';
+      tip.hidden = true;
+      const tell = (event, title, text) => {
+        const b = document.createElement('b'), span = document.createElement('span');
+        b.textContent = title; span.textContent = text;
+        tip.replaceChildren(b, span);
+        tip.hidden = false;
+        const [x, y] = d3.pointer(event, el);
+        tip.style.left = Math.max(0, Math.min(x + 14, width - tip.offsetWidth - 4)) + 'px';
+        tip.style.top = (y + tip.offsetHeight + 20 > height ? y - tip.offsetHeight - 10 : y + 14) + 'px';
+      };
+      const quiet = () => { tip.hidden = true; };
+      ground.append('g').selectAll('path').data(areas).join('path').attr('d', (f) => path(f, true))
+        .style('fill', AREA).style('fill-opacity', (f) => (num(f.results) === null ? 0 : strength(num(f.results)))).style('fill-rule', 'evenodd').style('pointer-events', 'all')
+        .style('stroke', 'var(--color-fg-muted)').style('stroke-width', '1px')
+        .on('pointermove', (event, f) => tell(event, f.name, num(f.results) === null ? 'No results yet' : 'Results ' + ONE(num(f.results)) + ' out of 10'))
+        .on('pointerleave', quiet);
 
-  const control = (id, set) => { for (const input of document.querySelectorAll('#' + id)) input.addEventListener('change', () => { set(input); dash.draw('map'); }); };
-  control('map-show', (input) => {
-    view.show = input.value;
-    view.picked = null;
-    // Rentals have only a score and a price.
-    for (const option of document.querySelectorAll('#map-colour option')) option.disabled = view.show === 'rent' && NOT_RATED.includes(option.value);
-    for (const box of document.querySelectorAll('#map-sweet')) box.disabled = view.show !== 'buy';
-    if (view.show === 'rent' && NOT_RATED.includes(view.colour)) {
-      view.colour = 'score';
-      for (const select of document.querySelectorAll('#map-colour')) select.value = 'score';
-    }
-  });
-  control('map-colour', (input) => { view.colour = input.value; });
-  control('map-catchments', (input) => { view.catchments = input.value; });
-  control('map-walks', (input) => { view.walks = input.checked; });
-  control('map-sweet', (input) => { view.sweet = input.checked; });
-  dash.onData(() => {
-    const failed = ['buy', 'map'].some((id) => ['error', 'missing'].includes(dash.data(id).status));
-    for (const el of document.querySelectorAll('#map-error')) el.hidden = !failed;
-  });
+      const walks = view.walks ? shapes.filter((f) => f.kind.startsWith('walk_')) : [];
+      const stations = view.walks ? shapes.filter((f) => f.kind === 'station') : [];
+      ground.append('g').selectAll('path').data(walks).join('path').attr('d', (f) => path(f, true))
+        .style('fill', WALK).style('fill-opacity', 0.07).style('fill-rule', 'evenodd').style('pointer-events', 'none')
+        .style('stroke', WALK).style('stroke-width', '2px').style('stroke-dasharray', (f) => (f.kind === 'walk_20' ? null : '6 5'));
+
+      // Labels give way to each other: schools first when catchments are on, then bigger places.
+      const middle = (f) => {
+        const ring = f.lines.reduce((a, b) => (b.length > a.length ? b : a));
+        return [d3.mean(d3.extent(ring, (p) => p[0])), d3.mean(d3.extent(ring, (p) => p[1]))];
+      };
+      const names = [
+        ...stations.map((f) => ({ text: f.name, at: f.lines[0][0], size: 12, from: 0, strong: true, mark: true })),
+        ...walks.map((f) => ({ text: f.kind.slice(5) + ' min walk', at: d3.greatest(f.lines.flat(), (p) => p[1]), size: 12, from: 0, strong: true })),
+        ...areas.map((f) => ({ text: f.name.replace(/, A .*| and (Sixth Form|Nursery|Pre-School).*/, '').replace(/ (Church of England|CofE|Community|Primary|High|School|Academy|College)\b/g, ''), at: middle(f), size: 12, from: 0, strong: true })),
+        ...PLACES.flatMap((kind, i) => shapes.filter((f) => f.kind === kind && f.name).map((f) => ({
+          text: f.name, at: f.lines[0][0], size: i < 2 ? 14 : 12, from: kind === 'neighbourhood' ? 2 : 0 })))];
+      // Houses on the same spot are fanned out around it.
+      const spots = d3.group(houses, (r) => r.lat + ',' + r.lon);
+      const pins = Array.from(spots.values()).flatMap((group) => group.map((r, i) => ({ r, x: X(+r.lon), y: Y(+r.lat),
+        dx: 8.5 * Math.sqrt(i) * Math.cos(i * 2.4), dy: 8.5 * Math.sqrt(i) * Math.sin(i * 2.4) })))
+        .sort((a, b) => d3.ascending(reading(a.r), reading(b.r)));
+      const labels = svg.append('g');
+      const card = document.createElement('div');
+      card.className = 'hh-house';
+      const describe = () => {
+        const r = houses.find((h) => h.id === view.picked);
+        card.hidden = !r;
+        if (!r) return;
+        const url = safeUrl(r.url), name = document.createElement(url ? 'a' : 'b');
+        if (url) { name.href = url; name.target = '_blank'; name.rel = 'noopener noreferrer'; }
+        name.textContent = r.address;
+        const line = (text) => { const div = document.createElement('div'); div.textContent = text; return div; };
+        card.replaceChildren(name, line(facts(r)), ...[r.offer_why, r.condition_why, r.land_why, ...(r.school_notes || '').split(' | '), ...(r.around || '').split(' | ')].filter(Boolean).map(line));
+      };
+      // The picked house also gets a small card beside its dot, with the link to the listing.
+      const pop = document.createElement('div');
+      pop.className = 'hh-tip hh-pop';
+      pop.hidden = true;
+      const pick = (id) => {
+        view.picked = id;
+        dots.classed('hh-picked', (q) => q.r.id === id);
+        quiet();
+        describe();
+        showPop();
+      };
+      const movePop = () => {
+        const p = pins.find((q) => q.r.id === view.picked), t = d3.zoomTransform(svg.node());
+        const x = p ? t.applyX(p.x) + p.dx : -1, y = p ? t.applyY(p.y) + p.dy : -1;
+        pop.hidden = !p || x < 0 || y < 0 || x > width || y > height;
+        if (pop.hidden) return;
+        pop.style.left = Math.max(4, Math.min(x + 12, width - pop.offsetWidth - 50)) + 'px';
+        pop.style.top = (y + pop.offsetHeight + 16 > height ? Math.max(4, y - pop.offsetHeight - 12) : y + 12) + 'px';
+      };
+      const showPop = () => {
+        const r = houses.find((h) => h.id === view.picked);
+        if (r) {
+          const title = document.createElement('b'), text = document.createElement('span'), close = document.createElement('button'), url = safeUrl(r.url);
+          title.textContent = r.address; text.textContent = facts(r);
+          close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Close');
+          close.addEventListener('click', () => pick(null));
+          pop.replaceChildren(title, text, close);
+          if (url) {
+            const link = document.createElement('a');
+            link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Open the listing on Rightmove ↗';
+            pop.append(document.createElement('br'), link);
+          }
+        }
+        movePop();
+      };
+      const dots = svg.append('g').selectAll('circle').data(pins).join('circle').attr('class', 'hh-pin').attr('r', 6.5)
+        .classed('hh-unknown', (p) => reading(p.r) === null)
+        .style('fill', (p) => (reading(p.r) === null ? null : colour(reading(p.r)))).classed('hh-picked', (p) => p.r.id === view.picked)
+        .on('pointermove', (event, p) => { if (p.r.id === view.picked) quiet(); else tell(event, p.r.address, facts(p.r)); }).on('pointerleave', quiet)
+        .on('click', (event, p) => {
+          pick(view.picked === p.r.id ? null : p.r.id);
+        });
+      const marks = svg.append('g').selectAll('rect').data(stations).join('rect').attr('width', 11).attr('height', 11).attr('rx', 2)
+        .style('fill', WALK).style('stroke', 'var(--color-panel)').style('stroke-width', '1.5px').style('pointer-events', 'none');
+
+      const place = (t) => {
+        ground.attr('transform', t);
+        dots.attr('cx', (p) => t.applyX(p.x) + p.dx).attr('cy', (p) => t.applyY(p.y) + p.dy);
+        marks.attr('x', (f) => t.applyX(X(f.lines[0][0][0])) - 5.5).attr('y', (f) => t.applyY(Y(f.lines[0][0][1])) - 5.5);
+        movePop();
+        // Each label takes the first free spot at, above or below its place, clear of the dots and of other labels.
+        const taken = pins.map((p) => ({ x: t.applyX(p.x) + p.dx, y: t.applyY(p.y) + p.dy, half: 7, tall: 13 }));
+        const fits = names.filter((n) => {
+          const x = t.applyX(X(n.at[0])), y0 = t.applyY(Y(n.at[1])), half = n.text.length * n.size * 0.27 + 3;
+          if (t.k < n.from || x - half < 0 || x + half > width || (x + half > width - 50 && y0 < 130)) return false;
+          const y = (n.mark ? [-10, 20, -22, 32] : [0, -14, 14, -26, 26, -38, 38]).map((d) => y0 + d).find((at) => at > 14 && at < height - 6
+            && !taken.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - (at - 4)) < b.tall));
+          if (y === undefined) return false;
+          taken.push({ x, y: y - 4, half, tall: 17 });
+          n.x = x; n.y = y;
+          return true;
+        });
+        labels.selectAll('text').data(fits, (n) => n.text + n.at).join('text').text((n) => n.text)
+          .attr('x', (n) => n.x).attr('y', (n) => n.y).style('font-size', (n) => n.size + 'px')
+          .style('fill', (n) => (n.strong ? 'var(--color-fg)' : 'var(--color-fg-muted)'));
+      };
+      const zoom = d3.zoom().scaleExtent([0.4, 24]).on('zoom', (event) => { view.zoom = event.transform; quiet(); place(event.transform); })
+        // The wheel and one finger still scroll the page.
+        .filter((event) => (event.type === 'wheel' ? event.ctrlKey || event.metaKey : event.touches ? event.touches.length > 1 : !event.button));
+      svg.call(zoom);
+      const buttons = document.createElement('div');
+      buttons.className = 'hh-zoom';
+      for (const [sign, label, act] of [['+', 'Zoom in', () => svg.call(zoom.scaleBy, 1.7)], ['−', 'Zoom out', () => svg.call(zoom.scaleBy, 1 / 1.7)],
+        ['⤢', 'Show every house', () => svg.call(zoom.transform, d3.zoomIdentity)]]) {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = sign; b.setAttribute('aria-label', label);
+        b.addEventListener('click', act);
+        buttons.append(b);
+      }
+      const legend = document.createElement('div'), second = document.createElement('div');
+      legend.className = second.className = 'hh-key';
+      legend.append(...key(steps, PINS, metric.format, metric.label, '', houses.some((r) => reading(r) === null), metric.levels));
+      if (areas.length) second.append(...key(GRADES, STRENGTH.map((s) => `color-mix(in srgb, ${AREA} ${s * 100}%, var(--color-panel))`), (v) => String(v), 'Catchment results out of 10', 'hh-area', areas.some((f) => num(f.results) === null)));
+      el.replaceChildren(svg.node(), buttons, tip, pop, legend, second, card);
+      describe();
+      svg.call(zoom.transform, view.zoom || d3.zoomIdentity);
+      showPop();
+    });
+
+    const control = (id, set) => {
+      for (const input of document.querySelectorAll('#' + show + '-map-' + id)) input.addEventListener('change', () => { set(input); dash.draw(show + '-map'); });
+    };
+    control('colour', (input) => { view.colour = input.value; });
+    control('catchments', (input) => { view.catchments = input.value; });
+    control('walks', (input) => { view.walks = input.checked; });
+    dash.onData(() => {
+      const failed = [show, 'map'].some((id) => ['error', 'missing'].includes(dash.data(id).status));
+      for (const el of document.querySelectorAll('#' + show + '-map-error')) el.hidden = !failed;
+    });
+  };
+  ['buy', 'land', 'rent'].forEach(drawMap);
 </script>

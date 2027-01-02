@@ -1,6 +1,6 @@
 # Dashboard
 
-One page, six tabs: houses to buy, a map, farms and houses with land, houses to rent, sold prices, and whether it is a good time to buy. It reads the seven CSVs in `data/`.
+One page, five tabs: houses to buy, farms and houses with land, houses to rent, sold prices, and whether it is a good time to buy. The first three each have a map. It reads the seven CSVs in `data/`.
 
 | File | What it is |
 |---|---|
@@ -35,4 +35,4 @@ Edit `index.html`, then rebuild the standalone file to check it in a browser. Tw
 - Words that never change live in the HTML. Scripts only fill elements marked `data-draw`.
 - Every figure comes from one of the seven CSVs or from a `dash.calc` over them.
 
-The map has no tiles, because a Claude artifact cannot load them from another site. It draws the rivers, roads, railways and labels itself from `data/map.csv`, with the houses on top.
+The maps have no tiles, because a Claude artifact cannot load them from another site. The page draws the rivers, roads, railways and labels itself from `data/map.csv`, with the houses on top.
