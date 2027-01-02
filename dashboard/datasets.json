@@ -30,8 +30,8 @@
     "description": "Bank of England average quoted mortgage rates and Bank Rate, and the UK House Price Index for Cheshire West and Chester, by month."
   },
   "map": {
-    "title": "Map background, walking times and school catchments",
+    "title": "Map background, walking times and schools",
     "file": "data/map.csv",
-    "description": "Rivers, roads, railways and place names from OpenStreetMap, how far you can walk from Chester station in 20 and 30 minutes, and the council's school catchments with each school's results out of 10."
+    "description": "Rivers, roads, railways and place names from OpenStreetMap, how far you can walk from Chester station in 20 and 30 minutes, the council's school catchments, and each state school with its results out of 10 and latest Ofsted outcome."
   }
 }

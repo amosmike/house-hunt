@@ -20,6 +20,8 @@ from statistics import mean
 
 import requests
 
+from .sold import geocode
+
 CATCHMENTS_URL = "https://maps.cheshireeast.gov.uk/geoserver/CWaCOpenData/wfs"  # hosts both Cheshire councils' maps
 LAYERS = {"primary": "AU_S_PrimaryCatchments_POLY_CURRENT", "secondary": "AU_S_SecondaryCatchments_POLY_CURRENT"}
 OFSTED_URL = ("https://www.gov.uk/api/content/government/statistical-data-sets/"
@@ -33,8 +35,9 @@ RESULTS = {  # the data set, the measure, and the filter options that mean "ever
                    "prior_attainment": "Total", "sex": "Total"}),
 }
 PHASES = tuple(LAYERS)
+PLACES_URL = "https://overpass-api.de/api/interpreter"
 COLUMNS = ["phase", "catchment", "school", "urn", "church", "results_percent", "results_years", "results", "ofsted",
-           "ofsted_on", "ofsted_url"]
+           "ofsted_on", "ofsted_url", "lat", "lon"]
 GRADES = {"1": "Outstanding", "2": "Good", "3": "Requires improvement", "4": "Inadequate"}
 REPORT_CARD = ["Inclusion", "Curriculum and teaching", "Achievement", "Attendance and behaviour",
                "Personal development and wellbeing", "Early years (where applicable)",
@@ -232,6 +235,43 @@ def fetch_ofsted(session: requests.Session) -> list[dict]:
     return list(csv.DictReader(io.StringIO(resp.content.decode("utf-8-sig", errors="replace"))))
 
 
+# ---------------------------------------------------------------- where the schools are
+
+
+def fetch_places(session: requests.Session, inspected: list[dict], cfg: dict) -> dict[str, tuple[float, float]]:
+    """School number -> where it is, for the mainstream schools near the search area.
+
+    OpenStreetMap has nearly all of them, by number. The rest go by postcode, which in a village can be a mile out.
+    """
+    lat, lon = cfg["centre"]
+    resp = session.post(PLACES_URL, timeout=120, headers={"User-Agent": "house-hunt"}, data={
+        "data": f'[out:json][timeout:90];nwr[amenity=school]["ref:edubase"](around:{cfg["radius_km"] * 1000:.0f},{lat},{lon});'
+                "out center tags;"})
+    resp.raise_for_status()
+    mapped: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for site in resp.json()["elements"]:
+        at = site.get("center", site)
+        for number in site["tags"]["ref:edubase"].split(";"):
+            mapped[number.strip()].append((at["lat"], at["lon"]))
+    if not mapped:
+        raise ValueError("no schools found on OpenStreetMap")
+    local = [r for r in inspected if r["Local authority"] in cfg["authorities"] and r["Ofsted phase"].lower() in PHASES]
+    postcodes = geocode(session, sorted({r["Postcode"] for r in local if r["Postcode"]}))
+
+    def km(a: tuple[float, float], b: tuple[float, float]) -> float:
+        return KM_PER_DEGREE * math.hypot(a[0] - b[0], (a[1] - b[1]) * math.cos(math.radians(lat)))
+
+    out = {}
+    for r in local:
+        posted = postcodes.get(r["Postcode"]) or (None, None)
+        sites = mapped.get(r["URN"]) or ([posted] if posted[0] is not None else [])
+        if sites:  # one school can have two sites: take the one it gets its post at
+            at = min(sites, key=lambda s: km(s, posted)) if posted[0] is not None else sites[0]
+            if km(at, (lat, lon)) <= cfg["radius_km"]:
+                out[r["URN"]] = (round(at[0], 5), round(at[1], 5))
+    return out
+
+
 # ---------------------------------------------------------------- putting them together
 
 
@@ -257,18 +297,22 @@ def match(name: str, phase: str, inspected: list[dict], aliases: dict[str, str])
 
 
 def build(catchments: dict[str, list[dict]], inspected: list[dict], results: dict[str, dict[str, list[float]]],
-          cfg: dict) -> list[dict]:
-    """One row for each school with a catchment near the search area."""
+          cfg: dict, places: dict[str, tuple[float, float]] | None = None) -> list[dict]:
+    """One row for each catchment near the search area, then one for each other school there.
+
+    Those others, such as the Catholic schools, have no catchment on the council's map.
+    """
+    places = places or {}
     local = [r for r in inspected if r["Local authority"] in cfg["authorities"]]
     rows = []
     for phase in PHASES:
         mainstream = {r["LAESTAB"] for r in inspected if r["Ofsted phase"].lower() == phase}
         averages = {school: mean(years) for school, years in results[phase].items() if school in mainstream}
         ranked = sorted(averages.values())
-        for name in sorted({school for c in catchments[phase] for school in split(c["name"])}):
+
+        def row_for(name: str, catchment: str | None, found: dict | None) -> dict:
             row = dict.fromkeys(COLUMNS)
-            row.update(phase=phase, catchment=name, school=name)
-            found = match(name, phase, local, cfg.get("aliases") or {})
+            row.update(phase=phase, catchment=catchment, school=name)
             if found:
                 words, on = latest_ofsted(found)
                 religion = found.get("Designated religious character") or ""
@@ -276,11 +320,18 @@ def build(catchments: dict[str, list[dict]], inspected: list[dict], results: dic
                            church=1 if re.search("church|anglican|catholic|christian|methodist", religion, re.I) else 0,
                            ofsted=words, ofsted_on=on.isoformat() if on else None,
                            ofsted_url=next((v for k, v in found.items() if k.startswith("Web Link")), None))
+                row["lat"], row["lon"] = places.get(found["URN"], (None, None))
                 if found["LAESTAB"] in averages:
                     average = averages[found["LAESTAB"]]
                     row.update(results_percent=round(average), results_years=len(results[phase][found["LAESTAB"]]),
                                results=beats(average, ranked))
-            rows.append(row)
+            return row
+
+        names = sorted({school for c in catchments[phase] for school in split(c["name"])})
+        rows += [row_for(name, name, match(name, phase, local, cfg.get("aliases") or {})) for name in names]
+        seen = {r["urn"] for r in rows}
+        others = [r for r in local if r["Ofsted phase"].lower() == phase and r["URN"] in places and r["URN"] not in seen]
+        rows += [row_for(r["School name"], None, r) for r in sorted(others, key=lambda r: r["School name"])]
     return rows
 
 
@@ -305,7 +356,9 @@ def refresh(conn: sqlite3.Connection, cfg: dict, data_dir: Path, today: date, fo
     catchments = fetch_catchments(session, settings["centre"], settings["radius_km"])
     for s in settings.get("not_on_map") or []:
         catchments[s["phase"]].append(circle(s["name"], s["centre"], s["radius_km"]))
-    rows = build(catchments, fetch_ofsted(session), {p: fetch_results(session, p) for p in PHASES}, settings)
+    inspected = fetch_ofsted(session)
+    rows = build(catchments, inspected, {p: fetch_results(session, p) for p in PHASES}, settings,
+                 fetch_places(session, inspected, settings))
     shapes.write_text(json.dumps(catchments, separators=(",", ":")) + "\n")
     with table.open("w", newline="") as fh:
         writer = csv.DictWriter(fh, fieldnames=COLUMNS)
@@ -321,21 +374,43 @@ def load(data_dir: Path) -> tuple[dict[str, list[dict]], dict[tuple[str, str], d
     if not (shapes.exists() and table.exists()):
         return None
     with table.open(newline="") as fh:
-        return json.loads(shapes.read_text()), {(r["phase"], r["catchment"]): r for r in csv.DictReader(fh)}
+        return json.loads(shapes.read_text()), {(r["phase"], r["catchment"]): r for r in csv.DictReader(fh) if r["catchment"]}
+
+
+def on_map(data_dir: Path) -> list[dict]:
+    """Each school once, for the dashboard to mark, with what it says when pressed."""
+    table = data_dir / "schools.csv"
+    if not table.exists():
+        return []
+    with table.open(newline="") as fh:
+        placed = {r["urn"]: r for r in csv.DictReader(fh) if r.get("lat")}
+    rows = []
+    for s in placed.values():
+        church = "Church school: check its admission rules. " if s["church"] == "1" else ""
+        none = "" if s["catchment"] else "No catchment on the council's map. "
+        said = rating(s, s["phase"])
+        rows.append({"kind": f"school_{s['phase']}", "name": s["school"], "results": s["results"],
+                     "shape": f"{s['lon']} {s['lat']}", "url": s["ofsted_url"],
+                     "note": f"{s['phase'].capitalize()} school. {church}{none}{said[0].upper()}{said[1:]}"})
+    return rows
 
 
 # ---------------------------------------------------------------- one house
+
+
+def rating(school: dict, phase: str) -> str:
+    results = (f"results better than {float(school['results']) * 10:.0f}% of England's {phase.replace('y', 'ies')}"
+               if school["results"] else "no results published yet")
+    ofsted = (f"Ofsted {date.fromisoformat(school['ofsted_on']):%b %Y}: {school['ofsted']}"
+              if school["ofsted"] else "Not inspected by Ofsted yet")
+    return f"{results}. {ofsted}"
 
 
 def describe(school: dict, phase: str) -> str:
     if not school["urn"]:
         return f"{school['school']} (not on Ofsted's list, so it may have closed or changed its name)"
     church = " (church school: check its admission rules)" if school["church"] == "1" else ""
-    results = (f"results better than {float(school['results']) * 10:.0f}% of England's {phase.replace('y', 'ies')}"
-               if school["results"] else "no results published yet")
-    ofsted = (f"Ofsted {date.fromisoformat(school['ofsted_on']):%b %Y}: {school['ofsted']}"
-              if school["ofsted"] else "Not inspected by Ofsted yet")
-    return f"{school['school']}{church}: {results}. {ofsted}"
+    return f"{school['school']}{church}: {rating(school, phase)}"
 
 
 def best(choice: list[dict]) -> float | None:

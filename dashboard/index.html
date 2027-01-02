@@ -52,6 +52,8 @@
   .hh-pop button { position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; font: inherit; line-height: 1; color: var(--color-fg-muted); background: none; border: 0; cursor: pointer; }
   .hh-pop button:focus-visible, .hh-pop a:focus-visible { outline: 2px solid var(--color-fg); outline-offset: 1px; }
   .hh-pin { cursor: pointer; stroke: var(--color-panel); stroke-width: 1.5px; }
+  .hh-map .hh-school { cursor: pointer; stroke-width: 2px; }
+  .hh-map .hh-school.hh-picked { stroke: var(--color-fg) !important; }
   .hh-pin.hh-unknown { fill: var(--color-panel); stroke: var(--cds-chart-reference); }
   .hh-pin.hh-picked { stroke: var(--color-fg); stroke-width: 2.5px; }
   .hh-zoom { position: absolute; top: 10px; right: 10px; display: flex; flex-direction: column; gap: 4px; }
@@ -95,7 +97,7 @@
 
     <div class="hh-card" id="buy-map-card" data-embeddable>
       <h2 class="hh-h2">Where the houses to buy are</h2>
-      <p class="hh-note">Each dot is a house, coloured as the key below the map shows. The filters on the list further down apply here too. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. The green outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools.</p>
+      <p class="hh-note">Each dot is a house, coloured as the key below the map shows. The filters on the list further down apply here too. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. The green outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings. Diamonds are state schools, filled for secondaries and hollow for primaries; press one for its results and Ofsted report. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools.</p>
       <div class="hh-controls">
         <label>Colour by <select class="dash-select" id="buy-map-colour" aria-label="Colour by">
           <option value="score">Score</option>
@@ -112,16 +114,11 @@
           <option value="secondary">Secondary schools</option>
         </select></label>
         <label><input type="checkbox" id="buy-map-walks" checked> Walk to the station</label>
+        <label><input type="checkbox" id="buy-map-schools" checked> Schools</label>
       </div>
       <div class="hh-chart hh-map" data-draw="buy-map" data-source="buy map"></div>
       <p class="hh-empty" id="buy-map-error" hidden>The map could not be loaded.</p>
       <p class="hh-note hh-credit">Map data and walking times © OpenStreetMap contributors. Flood risk: Environment Agency; noise: Defra; both open government data, England only. Catchments: Cheshire West and Chester Council; they stop at the county boundary.</p>
-    </div>
-
-    <div class="hh-card" id="buy-chart-card" data-embeddable>
-      <h2 class="hh-h2">Asking price against floor area</h2>
-      <p class="hh-note">Each dot is a house to buy that has a floor area, from the listing or its floor plan. Lower and further right is more house for the money. The line marks the £450,000 LISA cap. Darker dots are the sweet spot. Point at a dot for the detail; the filters below apply here too.</p>
-      <div class="hh-chart" data-draw="buy-scatter" data-source="buy"></div>
     </div>
 
     <div class="hh-card" id="buy-table-card">
@@ -180,7 +177,7 @@
 
     <div class="hh-card" id="land-map-card" data-embeddable>
       <h2 class="hh-h2">Where the farms and houses with land are</h2>
-      <p class="hh-note">Each dot is a house with room to grow food, coloured as the key below the map shows. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. The green outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools.</p>
+      <p class="hh-note">Each dot is a house with room to grow food, coloured as the key below the map shows. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. The green outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings. Diamonds are state schools, filled for secondaries and hollow for primaries, which appear as you zoom in; press one for its results and Ofsted report. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools.</p>
       <div class="hh-controls">
         <label>Colour by <select class="dash-select" id="land-map-colour" aria-label="Colour by">
           <option value="score">Score</option>
@@ -198,6 +195,7 @@
           <option value="secondary">Secondary schools</option>
         </select></label>
         <label><input type="checkbox" id="land-map-walks" checked> Walk to the station</label>
+        <label><input type="checkbox" id="land-map-schools" checked> Schools</label>
       </div>
       <div class="hh-chart hh-map" data-draw="land-map" data-source="land map"></div>
       <p class="hh-empty" id="land-map-error" hidden>The map could not be loaded.</p>
@@ -244,7 +242,7 @@
 
     <div class="hh-card" id="rent-map-card" data-embeddable>
       <h2 class="hh-h2">Where the houses to rent are</h2>
-      <p class="hh-note">Each dot is a house, coloured as the key below the map shows. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. The green outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools.</p>
+      <p class="hh-note">Each dot is a house, coloured as the key below the map shows. Press one for its details and a link to the listing. Drag to move, and use the buttons, a pinch or Ctrl/⌘ with the wheel to zoom. Houses that share a pin on Rightmove are fanned out around it, so a dot can be a few doors off. The green outlines are how far you can walk from Chester station in 20 and 30 minutes by real paths and crossings. Diamonds are state schools, filled for secondaries and hollow for primaries; press one for its results and Ofsted report. Catchments are the council's, shaded by exam results: 7 means better than 70% of England's schools.</p>
       <div class="hh-controls">
         <label>Colour by <select class="dash-select" id="rent-map-colour" aria-label="Colour by">
           <option value="score">Score</option>
@@ -256,6 +254,7 @@
           <option value="secondary">Secondary schools</option>
         </select></label>
         <label><input type="checkbox" id="rent-map-walks" checked> Walk to the station</label>
+        <label><input type="checkbox" id="rent-map-schools" checked> Schools</label>
       </div>
       <div class="hh-chart hh-map" data-draw="rent-map" data-source="rent map"></div>
       <p class="hh-empty" id="rent-map-error" hidden>The map could not be loaded.</p>
@@ -353,7 +352,6 @@
   // Shared helpers and the page's own filter state.
   const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
   window.hh = {
-    LISA_CAP: 450000,
     state: { area: '', sort: 'rank', lisaOnly: false, sweetOnly: false, dryOnly: false },
     // A full match on the preferred type and bedrooms. With no preference set every house scores 0.5, so none is marked.
     sweet: (r) => r.score_preference !== undefined && r.score_preference !== '' && +r.score_preference === 1,
@@ -644,19 +642,19 @@
     const areas = d.status === 'ok' ? Array.from(d3.rollup(active(d.data), (v) => v.length, (r) => r.area)).sort((a, b) => d3.ascending(a[0], b[0])) : [];
     sel.replaceChildren(new Option('All areas', ''), ...areas.map(([area, n]) => new Option(area + ' (' + n + ')', area)));
     sel.value = state.area;
-    sel.onchange = () => { state.area = sel.value; dash.draw('buy-rows'); dash.draw('buy-scatter'); dash.draw('buy-map'); };
+    sel.onchange = () => { state.area = sel.value; dash.draw('buy-rows'); dash.draw('buy-map'); };
   });
 
   const sort = document.getElementById('buy-sort');
   if (sort) sort.addEventListener('change', () => { state.sort = sort.value; dash.draw('buy-rows'); });
   const lisaOnly = document.getElementById('buy-lisa-only');
-  if (lisaOnly) lisaOnly.addEventListener('change', () => { state.lisaOnly = lisaOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); dash.draw('buy-map'); });
+  if (lisaOnly) lisaOnly.addEventListener('change', () => { state.lisaOnly = lisaOnly.checked; dash.draw('buy-rows'); dash.draw('buy-map'); });
 
   const dryOnly = document.getElementById('buy-dry-only');
-  if (dryOnly) dryOnly.addEventListener('change', () => { state.dryOnly = dryOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); dash.draw('buy-map'); });
+  if (dryOnly) dryOnly.addEventListener('change', () => { state.dryOnly = dryOnly.checked; dash.draw('buy-rows'); dash.draw('buy-map'); });
 
   const sweetOnly = document.getElementById('buy-sweet-only');
-  if (sweetOnly) sweetOnly.addEventListener('change', () => { state.sweetOnly = sweetOnly.checked; dash.draw('buy-rows'); dash.draw('buy-scatter'); dash.draw('buy-map'); });
+  if (sweetOnly) sweetOnly.addEventListener('change', () => { state.sweetOnly = sweetOnly.checked; dash.draw('buy-rows'); dash.draw('buy-map'); });
 
   dash.draw('land-rows', (tbody) => {
     const d = dash.data('land');
@@ -721,7 +719,7 @@
 
 <script>
   // Charts. Each tooltip lives inside its chart's drawing.
-  const { num, money, short, LISA_CAP } = window.hh;
+  const { num, money, short } = window.hh;
 
   const tipFor = (el) => {
     const tip = document.createElement('div');
@@ -741,47 +739,6 @@
     };
   };
   const message = (el, text) => { const p = document.createElement('p'); p.className = 'hh-empty'; p.textContent = text; el.replaceChildren(p); };
-
-  dash.draw('buy-scatter', (el) => {
-    const d = dash.data('buy');
-    if (d.status === 'error') return message(el, 'This chart could not be loaded.');
-    if (d.status !== 'ok') return el.replaceChildren('—');
-    const rows = (window.hh.buyRows() || []).filter((r) => num(r.size_sqm) !== null && num(r.price) !== null);
-    if (!rows.length) return message(el, 'No houses with a floor area match these filters.');
-
-    const width = el.clientWidth || 600, height = 340;
-    const m = { top: 14, right: 30, bottom: 40, left: 52 };
-    const x = d3.scaleLinear().domain(d3.extent(rows, (r) => num(r.size_sqm))).nice().range([m.left, width - m.right]);
-    const yMax = Math.max(LISA_CAP * 1.05, d3.max(rows, (r) => num(r.price)));
-    const y = d3.scaleLinear().domain([d3.min(rows, (r) => num(r.price)) * 0.9, yMax]).nice().range([height - m.bottom, m.top]);
-
-    const svg = d3.create('svg').attr('viewBox', [0, 0, width, height]).attr('height', height)
-      .attr('role', 'img').attr('aria-label', 'Scatter of asking price against floor area for ' + rows.length + ' houses to buy, with the £450,000 LISA cap marked');
-    svg.append('g').attr('transform', 'translate(0,' + (height - m.bottom) + ')')
-      .call(d3.axisBottom(x).ticks(Math.max(3, Math.floor(width / 90))).tickFormat((v) => v + ' m²').tickSizeOuter(0));
-    svg.append('g').attr('transform', 'translate(' + m.left + ',0)')
-      .call(d3.axisLeft(y).ticks(6).tickFormat(short).tickSize(-(width - m.left - m.right)))
-      .call((g) => g.select('.domain').remove());
-    svg.append('line').attr('x1', m.left).attr('x2', width - m.right).attr('y1', y(LISA_CAP)).attr('y2', y(LISA_CAP))
-      .style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
-    svg.append('text').attr('class', 'hh-axis-label').attr('x', width - m.right).attr('y', y(LISA_CAP) - 5).attr('text-anchor', 'end').text('LISA cap £450,000');
-
-    const tip = tipFor(el);
-    svg.append('g').selectAll('circle').data(rows).join('circle')
-      .attr('class', 'hh-dot').attr('cx', (r) => x(num(r.size_sqm))).attr('cy', (r) => y(num(r.price))).attr('r', 5)
-      .style('fill', dash.colors[0]).style('fill-opacity', (r) => (window.hh.sweet(r) ? 1 : 0.25)).style('stroke', dash.colors[0])
-      .on('pointerenter pointermove', (event, r) => {
-        const [px, py] = d3.pointer(event, el);
-        tip.show(px, py, r.address, [
-          money(r.price) + ' · ' + d3.format(',.0f')(num(r.size_sqm)) + ' m² · ' + money(r.price_per_sqm) + ' per m²',
-          (r.area || '') + ' · ' + (r.bedrooms || '?') + ' bed ' + (r.property_type || ''),
-          'Offer ' + money(r.offer_price) + ' · score ' + d3.format('.1f')(num(r.score)) + ', ranked ' + r.rank,
-        ]);
-      })
-      .on('pointerleave', () => tip.hide())
-      .on('click', (event, r) => { const u = window.hh.safeUrl(r.url); if (u) window.open(u, '_blank', 'noopener'); });
-    el.replaceChildren(svg.node(), el.lastChild);
-  });
 
   dash.draw('sold-trend', (el) => {
     const d = dash.data('sold_quarterly');
@@ -952,6 +909,13 @@
     ['motorway', 'var(--cds-chart-axis)', 3], ['rail', 'var(--cds-chart-reference)', 1]];
   const PLACES = ['city', 'town', 'suburb', 'village', 'neighbourhood'];
 
+  const shortName = (name) => name.replace(/, [Aa] .*|( and| &) (Sixth Form|Nursery|Pre-School).*/, '').replace(/(,| Academy) Chester$/, '')
+    .replace(/ (Church of England|CofE|C of E|Catholic(?= Primary)|Community|Primary|School|Academy|College)\b/g, '');
+  const SHOWN = 40, NAMED = 170;  // pixels to a km at which primary schools are marked, then named
+  // Several things on one spot are fanned out around it.
+  const fan = (items, at, step) => Array.from(d3.group(items, (f) => at(f).join()).values()).flatMap((group) => group.map((r, i) => ({ r, at: at(r),
+    dx: step * Math.sqrt(i) * Math.cos(i * 2.4), dy: step * Math.sqrt(i) * Math.sin(i * 2.4) })));
+
   let parsedFrom = null, parsed = null;
   const background = (rows) => {
     if (rows !== parsedFrom) {
@@ -980,7 +944,7 @@
   };
 
   const drawMap = (show) => {
-    const view = { colour: 'score', catchments: '', walks: true, zoom: null, picked: null };
+    const view = { colour: 'score', catchments: '', walks: true, schools: true, zoom: null, picked: null };
     const reading = (r) => {
       const { levels } = METRICS[view.colour], level = levels ? levels.indexOf(r[view.colour]) : 0;
       return levels ? (level < 0 ? null : level) : num(r[view.colour]);
@@ -1047,7 +1011,12 @@
         .style('fill', WALK).style('fill-opacity', 0.07).style('fill-rule', 'evenodd').style('pointer-events', 'none')
         .style('stroke', WALK).style('stroke-width', '2px').style('stroke-dasharray', (f) => (f.kind === 'walk_20' ? null : '6 5'));
 
-      // Labels give way to each other: schools first when catchments are on, then bigger places.
+      const scale = k / 111.32;  // pixels to a km, before zooming
+      const sites = fan(view.schools ? shapes.filter((f) => f.kind.startsWith('school_')) : [], (f) => f.lines[0][0], 15)
+        .map((s) => ({ ...s, x: X(s.at[0]), y: Y(s.at[1]), id: 'school ' + s.r.name, main: s.r.kind === 'school_secondary' }))
+        .sort((a, b) => a.main - b.main);
+
+      // Labels give way to each other: the station and schools first, then bigger places. A catchment is named at its school if that is marked.
       const middle = (f) => {
         const ring = f.lines.reduce((a, b) => (b.length > a.length ? b : a));
         return [d3.mean(d3.extent(ring, (p) => p[0])), d3.mean(d3.extent(ring, (p) => p[1]))];
@@ -1055,13 +1024,11 @@
       const names = [
         ...stations.map((f) => ({ text: f.name, at: f.lines[0][0], size: 12, from: 0, strong: true, mark: true })),
         ...walks.map((f) => ({ text: f.kind.slice(5) + ' min walk', at: d3.greatest(f.lines.flat(), (p) => p[1]), size: 12, from: 0, strong: true })),
-        ...areas.map((f) => ({ text: f.name.replace(/, A .*| and (Sixth Form|Nursery|Pre-School).*/, '').replace(/ (Church of England|CofE|Community|Primary|High|School|Academy|College)\b/g, ''), at: middle(f), size: 12, from: 0, strong: true })),
+        ...sites.toReversed().map((s) => ({ text: shortName(s.r.name), at: s.at, dx: s.dx, dy: s.dy, size: 12, from: s.main ? 0 : NAMED / scale, strong: true, mark: true })),
+        ...(sites.length ? [] : areas).map((f) => ({ text: shortName(f.name), at: middle(f), size: 12, from: 0, strong: true })),
         ...PLACES.flatMap((kind, i) => shapes.filter((f) => f.kind === kind && f.name).map((f) => ({
           text: f.name, at: f.lines[0][0], size: i < 2 ? 14 : 12, from: kind === 'neighbourhood' ? 2 : 0 })))];
-      // Houses on the same spot are fanned out around it.
-      const spots = d3.group(houses, (r) => r.lat + ',' + r.lon);
-      const pins = Array.from(spots.values()).flatMap((group) => group.map((r, i) => ({ r, x: X(+r.lon), y: Y(+r.lat),
-        dx: 8.5 * Math.sqrt(i) * Math.cos(i * 2.4), dy: 8.5 * Math.sqrt(i) * Math.sin(i * 2.4) })))
+      const pins = fan(houses, (r) => [+r.lon, +r.lat], 8.5).map((p) => ({ ...p, x: X(p.at[0]), y: Y(p.at[1]), id: p.r.id }))
         .sort((a, b) => d3.ascending(reading(a.r), reading(b.r)));
       const labels = svg.append('g');
       const card = document.createElement('div');
@@ -1076,41 +1043,49 @@
         const line = (text) => { const div = document.createElement('div'); div.textContent = text; return div; };
         card.replaceChildren(name, line(facts(r)), ...[r.offer_why, r.condition_why, r.land_why, ...(r.school_notes || '').split(' | '), ...(r.around || '').split(' | ')].filter(Boolean).map(line));
       };
-      // The picked house also gets a small card beside its dot, with the link to the listing.
+      // What was picked also gets a small card beside it, with a link to the listing or the Ofsted report.
       const pop = document.createElement('div');
       pop.className = 'hh-tip hh-pop';
       pop.hidden = true;
       const pick = (id) => {
         view.picked = id;
-        dots.classed('hh-picked', (q) => q.r.id === id);
+        for (const shape of [dots, diamonds]) shape.classed('hh-picked', (q) => q.id === id);
         quiet();
         describe();
         showPop();
       };
+      const picked = () => pins.find((q) => q.id === view.picked) || sites.find((q) => q.id === view.picked);
       const movePop = () => {
-        const p = pins.find((q) => q.r.id === view.picked), t = d3.zoomTransform(svg.node());
+        const p = picked(), t = d3.zoomTransform(svg.node());
         const x = p ? t.applyX(p.x) + p.dx : -1, y = p ? t.applyY(p.y) + p.dy : -1;
-        pop.hidden = !p || x < 0 || y < 0 || x > width || y > height;
+        pop.hidden = !p || x < -8 || y < -8 || x > width + 8 || y > height + 8 || (p.main === false && scale * t.k < SHOWN);
         if (pop.hidden) return;
         pop.style.left = Math.max(4, Math.min(x + 12, width - pop.offsetWidth - 50)) + 'px';
         pop.style.top = (y + pop.offsetHeight + 16 > height ? Math.max(4, y - pop.offsetHeight - 12) : y + 12) + 'px';
       };
       const showPop = () => {
-        const r = houses.find((h) => h.id === view.picked);
-        if (r) {
+        const p = picked();
+        if (p) {
+          const { r } = p, site = sites.includes(p);
           const title = document.createElement('b'), text = document.createElement('span'), close = document.createElement('button'), url = safeUrl(r.url);
-          title.textContent = r.address; text.textContent = facts(r);
+          title.textContent = site ? r.name : r.address; text.textContent = site ? r.note : facts(r);
           close.type = 'button'; close.textContent = '×'; close.setAttribute('aria-label', 'Close');
           close.addEventListener('click', () => pick(null));
           pop.replaceChildren(title, text, close);
           if (url) {
             const link = document.createElement('a');
-            link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Open the listing on Rightmove ↗';
+            link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = site ? 'Open its Ofsted page ↗' : 'Open the listing on Rightmove ↗';
             pop.append(document.createElement('br'), link);
           }
         }
         movePop();
       };
+      const diamonds = svg.append('g').selectAll('path').data(sites).join('path').attr('class', 'hh-school')
+        .attr('d', (s) => d3.symbol(d3.symbolDiamond, s.main ? 130 : 75)())
+        .style('fill', (s) => (s.main ? AREA : 'var(--color-panel)')).style('stroke', (s) => (s.main ? 'var(--color-panel)' : AREA))
+        .classed('hh-picked', (s) => s.id === view.picked)
+        .on('pointermove', (event, s) => { if (s.id === view.picked) quiet(); else tell(event, s.r.name, s.r.note); }).on('pointerleave', quiet)
+        .on('click', (event, s) => pick(view.picked === s.id ? null : s.id));
       const dots = svg.append('g').selectAll('circle').data(pins).join('circle').attr('class', 'hh-pin').attr('r', 6.5)
         .classed('hh-unknown', (p) => reading(p.r) === null)
         .style('fill', (p) => (reading(p.r) === null ? null : colour(reading(p.r)))).classed('hh-picked', (p) => p.r.id === view.picked)
@@ -1124,12 +1099,14 @@
       const place = (t) => {
         ground.attr('transform', t);
         dots.attr('cx', (p) => t.applyX(p.x) + p.dx).attr('cy', (p) => t.applyY(p.y) + p.dy);
+        const shown = (s) => s.main || scale * t.k >= SHOWN;
+        diamonds.style('display', (s) => (shown(s) ? null : 'none')).attr('transform', (s) => `translate(${t.applyX(s.x) + s.dx},${t.applyY(s.y) + s.dy})`);
         marks.attr('x', (f) => t.applyX(X(f.lines[0][0][0])) - 5.5).attr('y', (f) => t.applyY(Y(f.lines[0][0][1])) - 5.5);
         movePop();
         // Each label takes the first free spot at, above or below its place, clear of the dots and of other labels.
-        const taken = pins.map((p) => ({ x: t.applyX(p.x) + p.dx, y: t.applyY(p.y) + p.dy, half: 7, tall: 13 }));
+        const taken = [...pins, ...sites.filter(shown)].map((p) => ({ x: t.applyX(p.x) + p.dx, y: t.applyY(p.y) + p.dy, half: 7, tall: 13 }));
         const fits = names.filter((n) => {
-          const x = t.applyX(X(n.at[0])), y0 = t.applyY(Y(n.at[1])), half = n.text.length * n.size * 0.27 + 3;
+          const x = t.applyX(X(n.at[0])) + (n.dx || 0), y0 = t.applyY(Y(n.at[1])) + (n.dy || 0), half = n.text.length * n.size * 0.27 + 3;
           if (t.k < n.from || x - half < 0 || x + half > width || (x + half > width - 50 && y0 < 130)) return false;
           const y = (n.mark ? [-10, 20, -22, 32] : [0, -14, 14, -26, 26, -38, 38]).map((d) => y0 + d).find((at) => at > 14 && at < height - 6
             && !taken.some((b) => Math.abs(b.x - x) < b.half + half && Math.abs(b.y - (at - 4)) < b.tall));
@@ -1171,6 +1148,7 @@
     control('colour', (input) => { view.colour = input.value; });
     control('catchments', (input) => { view.catchments = input.value; });
     control('walks', (input) => { view.walks = input.checked; });
+    control('schools', (input) => { view.schools = input.checked; });
     dash.onData(() => {
       const failed = [show, 'map'].some((id) => ['error', 'missing'].includes(dash.data(id).status));
       for (const el of document.querySelectorAll('#' + show + '-map-error')) el.hidden = !failed;

@@ -871,6 +871,52 @@ def test_results_are_ranked_against_mainstream_schools_in_england():
     assert (rows[0]["results_percent"], rows[0]["results_years"], rows[0]["results"], rows[0]["church"]) == (65, 2, 5.0, 1)
 
 
+class Answers:
+    """A session that gives back canned JSON, whatever is asked."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+
+    def post(self, *args, **kwargs):
+        answer = self.answers.pop(0)
+        return type("Response", (), {"raise_for_status": lambda self: None, "json": lambda self: answer})()
+
+
+def test_schools_are_placed_by_number_then_by_postcode():
+    inspected = [ofsted_row("Mapped", "1", Postcode="CH1 1AA"), ofsted_row("Two Sites", "2", Postcode="CH1 1AB"),
+                 ofsted_row("New", "3", Postcode="CH1 1AC"), ofsted_row("Far", "4", Postcode="CH1 1AD"),
+                 ofsted_row("Lost", "5", Postcode="CH1 1AE"), ofsted_row("Special", "6", "Special", Postcode="CH1 1AA")]
+    site = lambda number, lat, lon: {"tags": {"ref:edubase": number}, "center": {"lat": lat, "lon": lon}}
+    osm = {"elements": [site("1", 53.19, -2.89), site("2", 53.25, -2.89), site("2", 53.20, -2.89), site("6", 53.19, -2.89)]}
+    posted = {"CH1 1AA": (53.21, -2.89), "CH1 1AB": (53.201, -2.89), "CH1 1AC": (53.18, -2.88), "CH1 1AD": (52.0, -2.88)}
+    postcodes = {"result": [{"query": q, "result": {"latitude": a, "longitude": o}} for q, (a, o) in posted.items()]
+                 + [{"query": "CH1 1AE", "result": None}]}
+    cfg = {"authorities": ["Here"], "centre": CENTRE, "radius_km": 20}
+    assert schools.fetch_places(Answers(osm, postcodes), inspected, cfg) == {
+        "1": (53.19, -2.89), "2": (53.20, -2.89), "3": (53.18, -2.88)}
+    with pytest.raises(ValueError):
+        schools.fetch_places(Answers({"elements": []}), inspected, cfg)
+
+
+def test_a_school_with_no_catchment_is_marked_but_never_given_to_a_house(tmp_path):
+    inspected = [ofsted_row("Hill Primary School", "1"),
+                 ofsted_row("St Bede's Catholic Primary School", "2", **{"Designated religious character": "Roman Catholic"}),
+                 ofsted_row("Elsewhere", "3")]
+    shapes = {"primary": CATCHMENTS["primary"][:1], "secondary": []}
+    rows = schools.build(shapes, inspected, {"primary": {"1": [60], "2": [80]}, "secondary": {}}, {"authorities": ["Here"]},
+                         {"1": (53.19, -2.89), "2": (53.2, -2.88)})
+    assert [(r["catchment"], r["urn"]) for r in rows] == [("Hill Primary", "1"), (None, "2")]
+    (tmp_path / "catchments.json").write_text(json.dumps(shapes))
+    with (tmp_path / "schools.csv").open("w", newline="") as fh:
+        writer = schools.csv.DictWriter(fh, fieldnames=schools.COLUMNS)
+        writer.writeheader()
+        writer.writerows([*rows, rows[0]])  # a school with two catchments is still marked once
+    assert list(schools.load(tmp_path)[1]) == [("primary", "Hill Primary")]
+    hill, bede = schools.on_map(tmp_path)
+    assert (hill["kind"], hill["shape"]) == ("school_primary", "-2.89 53.19") and hill["note"].startswith("Primary school. Results better than")
+    assert bede["note"].startswith("Primary school. Church school: check its admission rules. No catchment on the council's map. Results")
+
+
 def test_schools_reach_the_csv_and_leave_the_score_alone(tmp_path):
     conn = db.connect(tmp_path / "t.db")
     raw = {"id": 7, "displayAddress": "Hoole", "price": {"amount": 300000}, "bedrooms": 3, "location": {"latitude": 53.19, "longitude": -2.885}}

@@ -119,7 +119,7 @@ def export_sold_csv(conn: sqlite3.Connection, sales: list[dict], out_dir: Path) 
 
 def export_map_csv(out_dir: Path, basemap: Path) -> None:
     """What the dashboard's map draws behind the houses: the background, walking times from the station,
-    then the school catchments."""
+    then the school catchments and the schools."""
     rows = []
     for source in (basemap, basemap.with_name("walks.csv")):
         if source.exists():
@@ -133,8 +133,9 @@ def export_map_csv(out_dir: Path, basemap: Path) -> None:
                 rows.append({"kind": f"catchment_{phase}", "name": " or ".join(s["school"] for s in found),
                              "results": schools.best(found), "shape": ";".join(
                                  ",".join(f"{lon} {lat}" for lon, lat in schools.thin(ring)) for p in c["polygons"] for ring in p)})
+    rows += schools.on_map(out_dir)
     with (out_dir / "map.csv").open("w", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=["kind", "name", "results", "shape"])
+        writer = csv.DictWriter(fh, fieldnames=["kind", "name", "results", "shape", "note", "url"])
         writer.writeheader()
         writer.writerows(rows)
 
