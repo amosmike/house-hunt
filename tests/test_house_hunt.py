@@ -762,7 +762,7 @@ def test_email_has_a_land_section_with_its_own_scores(tmp_path):
     for i, land, auction in ((1, 9, False), (2, 8, True), (3, 2, False)):
         db.upsert_from_search(conn, _item(id=i, channel="land", lat=53.19, lon=-2.89, auction=auction), "2026-12-29")
         conn.execute("UPDATE listings SET land = ?, land_acres = 1.5, condition = 6 WHERE id = ?", (land, i))
-    weights = {**BUY_CFG["weights"], "preference": 0, "condition": 0}
+    weights = {**BUY_CFG["weights"], "preference": 0, "condition": 0, "space": 0, "schools": 0}
     cfg = {"areas": AREAS, "buy": {**BUY_CFG, "weights": weights}, "rent": RENT_CFG, "land": LAND_CFG}
     pipeline.rescore(conn, cfg, TODAY, {})
     digest = report.build_digest(conn, cfg, {}, TODAY)
@@ -1159,3 +1159,128 @@ def test_houses_too_far_to_walk_are_dropped_but_still_compared_with(tmp_path):
     del cfg["buy"]["max_walk"]
     pipeline.rescore(conn, cfg, TODAY, {})
     assert shown() == [1, 2, 3, 4, 5]
+
+
+# ---------------------------------------------------------------- what a house like it usually asks
+
+
+def priced(n, sqm, kind="Semi-Detached", area="Hoole", condition=6, factor=1.0):
+    """A house priced by a rule the model should find: size^0.7, terraces 15% less, 5% a point of condition."""
+    price = 300000 * (sqm / 90) ** 0.7 * (0.85 if kind == "Terraced" else 1) * 1.05 ** (condition - 6) * factor
+    return {"id": n, "price": round(price), "size_sqm": sqm, "bedrooms": 3, "property_type": kind, "area": area,
+            "condition": condition}
+
+
+def a_market():
+    return [priced(n, 60 + n % 9 * 10, "Terraced" if n % 3 == 0 else "Semi-Detached",
+                   "Newton" if n % 4 == 0 else "Hoole", 4 + n % 5) for n in range(60)]
+
+
+def test_expected_price_allows_for_size_type_and_condition():
+    pool = a_market()
+    expected = scoring.expected_prices(pool, pool)
+    assert all(expected[r["id"]] == pytest.approx(r["price"], rel=0.03) for r in pool)
+    unsized = {**priced(99, 100), "size_sqm": None}
+    assert scoring.expected_prices(pool, [unsized])[99] == pytest.approx(priced(99, 100)["price"], rel=0.05)  # a typical size
+    assert scoring.expected_prices(pool, [{**priced(98, 90, area="Elsewhere"), "condition": None}])[98] > 0
+    assert scoring.expected_prices(pool[:20], pool) == {}                                                 # too few to learn from
+
+
+def test_a_house_does_not_set_its_own_expected_price():
+    pool = a_market()
+    bargain = priced(60, 100, factor=0.5)
+    without = scoring.expected_prices(pool, [bargain])[60]
+    assert scoring.expected_prices([*pool, bargain], [bargain])[60] == pytest.approx(without, rel=0.001)
+
+
+def test_value_uses_the_expected_price():
+    bench = {**BENCH, "expected": {1: 400000}}
+    score = lambda **over: scoring.score_buy(buy_row(**over), bench, BUY_CFG, TODAY, [])
+    assert score()["score_value"] == 0.5 and score(price=320000)["score_value"] == 1.0
+    assert score(price=360000)["value_vs_benchmark"] == -0.1 and score(price=360000)["benchmark"] == 400000
+    assert score(price=320000, size_sqm=None)["score_value"] == pytest.approx(0.8)   # a guessed size counts for less
+    assert "Asking 10% below the £400,000 usual for its size" in json.loads(score(price=360000)["signals"])[1]
+    assert score(repair_cost=40000, condition=3, condition_why="Dated.")["score_value"] == 0.5   # condition is in the figure already
+
+
+# ---------------------------------------------------------------- what the listing gives away
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("Offered for sale with tenants in situ.", True), ("TENANT IN SITU", True), ("Student house, currently fully let", True),
+    ("Comprising four self-contained flats", True), ("Currently used as an HMO", True), ("A sitting tenant", True),
+    ("Tenants in situ until March, then vacant possession", False), ("Structural beam already in situ", False),
+    ("Possible self-contained accommodation above the garage", False), ("Ideal for families or investors", False),
+    ("", False)])
+def test_sold_with_tenants(text, expected):
+    assert scoring.sold_with_tenants({"description": text}) is expected
+
+
+def test_houses_sold_with_tenants_are_dropped_and_not_compared_with(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    for i in (1, 2, 3):
+        db.upsert_from_search(conn, _item(id=i), "2026-12-29")
+    conn.execute("UPDATE listings SET description = 'Tenants in situ' WHERE id > 1")
+    conn.execute("UPDATE listings SET excluded = ? WHERE id = 3", (db.TOO_FAR,))
+    cfg = {"areas": AREAS, "buy": {**BUY_CFG, "exclude_tenanted": True}, "rent": RENT_CFG}
+    dropped = lambda: [r["id"] for r in conn.execute("SELECT id FROM listings WHERE excluded = ? ORDER BY id", (db.TENANTED,))]
+    pipeline.rescore(conn, cfg, TODAY, {})
+    assert dropped() == [2, 3] and [r["id"] for r in report.load(conn, "buy", {})] == [1]
+    assert conn.execute(f"SELECT COUNT(*) FROM listings WHERE {db.IN_MARKET}").fetchone()[0] == 1
+    cfg["buy"]["exclude_tenanted"] = False
+    pipeline.rescore(conn, cfg, TODAY, {})
+    assert dropped() == []
+
+
+@pytest.mark.parametrize("beds, text, expected", [
+    (3, "Exceptional two/three bedroom semi", 2), (3, "2/3 bed house", 2), (4, "Three or four bedrooms", 3),
+    (4, "An extended 4/5 bedroom home", 4), (3, "Three bedroom semi, two double bedrooms", 3), (3, "", 3), (None, "2/3 bed", None)])
+def test_sure_bedrooms(beds, text, expected):
+    assert scoring.sure_bedrooms({"bedrooms": beds, "description": text}) == expected
+
+
+@pytest.mark.parametrize("text, points, says", [
+    ("On-street permit parking", 8, "on the street only"), ("Residents’ parking scheme in the area", 8, "on the street only"),
+    ("On street parking and a garage", 0, None), ("Private driveway", 0, None), ("A lovely house", 0, "does not say what the parking is")])
+def test_street_parking_loses_points(text, points, says):
+    lost, facts = scoring.penalties({"tenure": "FREEHOLD"}, scoring.find_keywords(text), 8)
+    assert lost == points and (not facts if says is None else says in facts[0])
+    assert scoring.penalties({"tenure": "FREEHOLD"}, scoring.find_keywords(text)) == (0, [])   # off unless it is set
+
+
+def test_things_to_ask_about_are_flagged():
+    row = buy_row(listed_on="2025-06-01", description="A useful loft room. The extension is sold as seen. Two/three bedroom.")
+    signals = "; ".join(json.loads(scoring.score_buy(row, BENCH, BUY_CFG, TODAY, [])["signals"]))
+    for words in ("for over a year", "building control", "sold as seen", "counted as 2"):
+        assert words in signals
+
+
+def test_space_and_schools_move_the_score():
+    cfg = {**BUY_CFG, "weights": {"area": 0.25, "value": 0.25, "negotiability": 0.2, "lisa": 0.1, "space": 0.1, "schools": 0.1}}
+    bench = {**BENCH, "expected": {1: 400000}, "sizes": {3: 90, None: 100}}
+    score = lambda **over: scoring.score_buy(buy_row(**over), bench, cfg, TODAY, [])
+    assert [score(size_sqm=s)["score_space"] for s in (50, 90, 150, None)] == [0, 0.5, 1, 0.5]
+    assert score(primary_results=9, secondary_results=7)["score_schools"] == 0.8
+    assert score(secondary_results=9)["score_schools"] == 0.7 and score()["score_schools"] == 0.5   # unknown counts as average
+    assert score(size_sqm=120)["score"] - score(size_sqm=60)["score"] == pytest.approx(10, abs=0.11)
+
+
+def test_the_shipped_weights_add_up():
+    config = settings.yaml.safe_load((settings.Path(__file__).parent.parent / "config.yaml").read_text())
+    for part in ("buy", "land", "rent"):
+        assert sum(config[part]["weights"].values()) == pytest.approx(1)
+
+
+def test_a_floor_area_too_small_for_the_bedrooms_is_checked_against_the_plan(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    for i, size in ((1, 50.0), (2, 90.0), (3, 55.0)):
+        db.upsert_from_search(conn, _item(id=i, size_sqm=size), "2026-12-29")
+        conn.execute("UPDATE listings SET floorplan_urls = ? WHERE id = ?", (json.dumps([str(i)]), i))
+    assert [r["id"] for r in floorplans.to_read(conn)] == [1, 3]
+    answers = {"1": plan_answer((88, "sqm")), "3": plan_answer()}
+    floorplans.read(conn, {}, ask=lambda content, model: (answers[content[1]["url"]], 0), fetch=lambda url: {"url": url})
+    sizes = lambda: [tuple(r) for r in conn.execute("SELECT size_sqm, size_from FROM listings ORDER BY id")]
+    assert sizes() == [(88, "floor plan"), (90, None), (55, None)] and floorplans.to_read(conn) == []
+    detail = {f: None for f in db.DETAIL_FIELDS} | {"size_sqm": 50, "tenure": None, "key_features": []}
+    db.apply_detail(conn, 1, detail, "2026-12-30")   # the page still says 50: the plan stands
+    assert sizes()[0] == (88, "floor plan")

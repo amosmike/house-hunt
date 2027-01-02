@@ -20,7 +20,7 @@ CSV_COLUMNS = [
     "id", "rank", "score", "status", "my_status", "address", "area", "postcode", "lat", "lon", "price", "price_qualifier",
     "bedrooms", "bathrooms", "property_type", "size_sqm", "size_from", "price_per_sqm", "value_vs_benchmark",
     "offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_area", "score_value", "score_negotiability",
-    "score_lisa", "score_preference", "score_condition", "condition", "condition_why", "repair_cost", "epc_rating",
+    "score_lisa", "score_preference", "score_condition", "score_space", "score_schools", "condition", "condition_why", "repair_cost", "epc_rating",
     "primary_school", "secondary_school", "primary_results",
     "secondary_results", "schools", "school_notes",
     *AROUND_COLUMNS,
@@ -29,7 +29,7 @@ CSV_COLUMNS = [
     "sold_price", "sold_on", "sold_match", "signals", "my_note", "agent", "url",
 ]
 RENT_SKIP = {"offer_price", "offer_vs_asking", "offer_why", "lisa_gap", "score_negotiability", "score_lisa", "score_preference",
-             "score_condition", "condition", "condition_why", "repair_cost", "epc_rating", "tenure",
+             "score_condition", "score_space", "score_schools", "condition", "condition_why", "repair_cost", "epc_rating", "tenure",
              "street_sales", "street_median", "area_sold_median", "sold_price", "sold_on", "sold_match",
              "size_from", *db.SCHOOL_FIELDS, *AROUND_COLUMNS}
 BUY_SKIP = {"score_extras"}

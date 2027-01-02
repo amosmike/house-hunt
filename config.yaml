@@ -6,18 +6,23 @@ buy:
   dont_show: [retirement, sharedOwnership]
   exclude_auctions: true
   freehold_only: true        # drops leasehold and share of freehold; "tenure not stated" stays in, flagged
+  exclude_tenanted: true     # drops houses sold with tenants in, or split into flats: they are for landlords
+  street_parking_points: 8   # points off when the listing only offers on-street or permit parking
   max_walk: {to: Chester station, minutes: 35}   # leave out anything further on foot; "to" is a place under travel. Delete for no limit
   max_noise: Medium          # the most road and railway noise to accept: Low, Medium or High. Covers farms too. Delete for no limit
   max_flood_risk: Low        # the most flood risk to accept: Very low, Low, Medium or High. Covers farms too. Delete for no limit
   lisa_price_cap: 450000     # a LISA can only go towards a home bought for this or less
   typical_discount: 0.035    # what homes go for under asking; replaced by our own figure once 10 tracked houses sell
   weights:                   # must add up to 1
-    area: 0.165
-    value: 0.165             # price per m² against similar homes, with the cost of any work added
-    negotiability: 0.14      # how likely a low offer lands
-    lisa: 0.08               # under the LISA cap, or close enough to haggle under it
+    preference: 0.25         # the sweet spot: the house type and bedrooms you would like (set in .env); never rules a house out
+    area: 0.155
+    value: 0.155             # the price against what houses of its size, type, condition and area usually ask
     condition: 0.15          # the state it is in, from the photos
-    preference: 0.30         # the sweet spot: the house type and bedrooms you would like (set in .env); never rules a house out
+    space: 0.08              # floor area
+    negotiability: 0.08      # how likely a low offer lands
+    schools: 0.07            # results of the schools whose catchments it is in
+    lisa: 0.06               # under the LISA cap, or close enough to haggle under it
+  space: {small: 60, big: 120}   # m²: nothing at or under the first, full marks from the second
 
 land:                        # farms, and houses with room to grow food and keep a few hens: the Farms and land tab
   radius_miles: 10           # how far past the main search to look: 1, 3, 5, 10, 15, 20, 30 or 40
@@ -42,7 +47,7 @@ condition:                   # houses to buy, rated 0-10 from their photos by Cl
   run_down_points: 10        # ...this many for each point below
   repair_per_sqm: 80         # a guess: pounds of work per m² for each point below that
 
-schools:                     # catchments, exam results and Ofsted: shown for each house, not part of the score
+schools:                     # catchments, exam results and Ofsted: the results are part of the score
   centre: [53.1905, -2.8915]
   radius_km: 20              # keep the catchments that reach this far
   refresh_days: 30

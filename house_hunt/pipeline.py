@@ -82,6 +82,15 @@ def apply_tenure_rule(conn: sqlite3.Connection, cfg: dict) -> None:
                      "AND excluded IS NULL AND tenure IS NOT NULL AND UPPER(tenure) <> 'FREEHOLD'")
 
 
+def apply_tenanted_rule(conn: sqlite3.Connection, cfg: dict) -> None:
+    """Drop houses sold with tenants in them, or split into flats: they are for landlords, and priced for them."""
+    conn.execute("UPDATE listings SET excluded = NULL WHERE excluded = ?", (db.TENANTED,))
+    if cfg["buy"].get("exclude_tenanted"):
+        for r in conn.execute(f"SELECT * FROM listings WHERE channel IN ('buy', 'land') AND {db.IN_MARKET}").fetchall():
+            if scoring.sold_with_tenants(dict(r)):
+                conn.execute("UPDATE listings SET excluded = ? WHERE id = ?", (db.TENANTED, r["id"]))
+
+
 def apply_walk_rule(conn: sqlite3.Connection, cfg: dict) -> None:
     """Drop houses to buy that are too long a walk from a place. Farms are meant to be further out, so they stay,
     and so does a house whose walk has not been looked up yet."""
@@ -219,7 +228,7 @@ def buy_config(conn: sqlite3.Connection, cfg: dict) -> dict:
 
 
 def place_schools(conn: sqlite3.Connection, data_dir: Path) -> None:
-    """Work out the catchments for every house for sale. Shown alongside the score, not part of it."""
+    """Work out the catchments for every house for sale. How good they are is a part of the score."""
     loaded = schools.load(data_dir)
     if loaded is None:
         return
@@ -234,6 +243,7 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
     cutoff = (today - timedelta(days=COMPARE_WINDOW_DAYS)).isoformat()
     history = db.price_changes(conn)
     apply_tenure_rule(conn, cfg)
+    apply_tenanted_rule(conn, cfg)
     apply_walk_rule(conn, cfg)
     apply_surroundings_rules(conn, cfg)
     conn.execute("UPDATE listings SET rank = NULL WHERE excluded IS NOT NULL")
@@ -251,6 +261,9 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
             for row in rows:
                 row["repair_cost"] = scoring.repair_cost(row, sizes, cfg.get("condition") or {})
         bench = scoring.build_benchmarks(pool, channel)
+        if channel == "buy":
+            bench["sizes"] = sizes
+            bench["expected"] = scoring.expected_prices(pool, rows)
         active = [r for r in rows if r["status"] == "active"]
         for row in active:
             past = history.get(row["id"], [])

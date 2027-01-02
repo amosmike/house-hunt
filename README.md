@@ -9,7 +9,7 @@ Tracks houses in Chester on Rightmove, to buy and to rent, gives each one a scor
 | On foot | 35 minutes or less to Chester station (`max_walk` in `config.yaml`) | no limit |
 | Noise | no high road or railway noise (`max_noise` in `config.yaml`) | not checked |
 | Flood risk | low or very low (`max_flood_risk` in `config.yaml`) | not checked |
-| Left out | leasehold, retirement, shared ownership, auctions | house shares, student lets, retirement, short lets |
+| Left out | leasehold, retirement, shared ownership, auctions, sold with tenants | house shares, student lets, retirement, short lets |
 
 Houses only (detached, semi-detached, terraced). The budget, search location, area ratings and preferences are private and live in `.env`; the rest is in [config.yaml](config.yaml).
 
@@ -24,7 +24,7 @@ Houses only (detached, semi-detached, terraced). The budget, search location, ar
 - **`data/sold.csv`**: two years of actual sale prices in Chester from HM Land Registry.
 - **`data/properties.db`**: the SQLite database behind it, with price history and score history for each listing.
 - **`reports/`**: a copy of each email.
-- **A dashboard**: run `python -m house_hunt dashboard` and open `reports/dashboard.html`. It has the ranked lists, a tab for farms and land, filters (including the sweet spot, starred), the price-against-size chart, sold prices and the market read. See [dashboard/README.md](dashboard/README.md) for how to recreate it as a Claude artifact.
+- **A dashboard**: run `python -m house_hunt dashboard` and open `reports/dashboard.html`. It has the ranked lists, a tab for farms and land, filters (including the sweet spot, starred), maps, sold prices and the market read. See [dashboard/README.md](dashboard/README.md) for how to recreate it as a Claude artifact.
 
 The scrape runs every day so that price drops, days on the market and listings that vanish are caught; only the email is weekly.
 
@@ -34,18 +34,30 @@ The scrape runs every day so that price drops, days on the market and listings t
 
 | Part | Weight | What it measures |
 |---|---|---|
-| Area | 16.5% | Your 0-10 rating for the area, from `.env` |
-| Value | 16.5% | Price per m², with the cost of any work added, against the median for that area (or all of Chester when the area has fewer than 5 comparables). 25% cheaper scores full marks, 25% dearer scores zero. With no floor area on the listing or its floor plan it falls back to price against other homes with the same bedrooms, at reduced weight |
-| Leverage | 14% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
-| LISA | 8% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
+| Sweet spot | 25% | How close it is to the house type and bedrooms you would like (`PREFER_TYPE` and `PREFER_BEDROOMS` in `.env`): half for each. `PREFER_TYPE` can list several types, which count the same. `PREFER_BEDROOMS` is a minimum, with half marks for one bedroom short. A house the agent calls "two/three bedroom" counts as a two. Nothing is dropped for missing it |
+| Area | 15.5% | Your 0-10 rating for the area, from `.env` |
+| Value | 15.5% | The price against what similar homes ask. See below |
 | Condition | 15% | The state it is in, 0-10, judged from the listing photos. See below |
-| Sweet spot | 30% | How close it is to the house type and bedrooms you would like (`PREFER_TYPE` and `PREFER_BEDROOMS` in `.env`): half for each. `PREFER_TYPE` can list several types, which count the same. `PREFER_BEDROOMS` is a minimum, with half marks for one bedroom short. Enough to put good matches at the top, but a weak match still ranks below a good house of another kind, and nothing is dropped |
+| Space | 8% | Floor area: nothing at 60 m², full marks from 120 m² (`space` in `config.yaml`) |
+| Leverage | 8% | How strong your hand is: time on the market, reductions, "offers over" against "offers in region of", no chain, probate, needs work, priced well above similar homes |
+| Schools | 7% | Results of the schools whose catchments it is in. One with no results yet counts as average |
+| LISA | 6% | Full marks at or under £450,000. Above it, marks fall with how far the price has to come down to get under the cap |
+
+Change any of these under `weights` in `config.yaml`, then run `python -m house_hunt rescore`.
+
+### Value
+
+Price per m² is a poor guide on its own: bigger houses cost less per m², and a terrace costs less than a semi the same size. So each house is compared with what a house of its size, type, condition and area usually asks, worked out by a ridge regression over every house on the market or seen in the last 180 days. A house never helps to set its own figure. 20% cheaper than usual scores full marks, 20% dearer scores zero.
+
+Tested on 167 houses in January 2027, each priced from the others, it was 7.6% out on a typical house, against 12.4% for the median price per m² in the area, which it replaced. With no floor area on the listing or its floor plan, the size is guessed from the bedrooms and the comparison counts for 60% as much. With fewer than 40 houses to learn from it falls back to medians.
+
+It compares asking prices, so it finds houses that are cheap for the market, not a market that is dear.
 
 ### Condition
 
 Claude looks at each house's photos and scores the kitchen, bathroom, decor and exterior from 0 to 10, with a one-line reason. 10 is brand new, 8 is ready to move into, 6 is sound but ageing, 4 is dated throughout, 2 needs ripping out. The code turns those into one score (30/25/25/20%), leaving out any part no photo shows.
 
-It counts in three ways. It is 15% of the score. A house below 5 also loses 10 points for each point under, so a good area and a low price cannot carry a wreck to the top (`run_down` in `config.yaml`). And it sets a rough cost of work that is added to the asking price before the price is compared with other homes, so a run-down house no longer looks like a bargain. The cost is £80 per m² for each point below 8. That figure is a guess: change `repair_per_sqm` in `config.yaml`.
+It counts in three ways. It is 15% of the score. A house below 5 also loses 10 points for each point under, so a good area and a low price cannot carry a wreck to the top (`run_down` in `config.yaml`). And the price is compared with houses in the same state, so a run-down house no longer looks like a bargain. Each house also shows a rough cost of work, £80 per m² for each point below 8. That figure is a guess: change `repair_per_sqm` in `config.yaml`.
 
 Photos flatter a house and cannot show damp, wiring, the boiler or the roof, so treat it as a way to sort the list, not a survey. A house that has not been rated yet counts as 5 and says so. Each house is rated once, and again only if its photos change; the tracker notices that when it re-reads the page after a price change. Rentals are not rated.
 
@@ -63,7 +75,13 @@ It is built from three parts:
 
 The result is held between 12% under and 5% over asking. If it lands just above the £450,000 LISA cap it is set at the cap, since a few thousand pounds is never worth losing the LISA. It is a rule of thumb, not a valuation: check it against the sold prices on the street before you use it.
 
-A flood in the last five years loses 5 points, cash buyers only loses 30.
+### What the listing gives away
+
+- **Sold with tenants in, or split into flats**: dropped, because it is priced for landlords (`exclude_tenanted` in `config.yaml`). "Vacant possession" keeps it in.
+- **On-street or permit parking only**: 8 points off (`street_parking_points`), because Rightmove's parking box is ticked for these too. If the listing says nothing about parking, it says to check.
+- **A flood in the last five years** loses 5 points, **cash buyers only** loses 30.
+- **Flagged, no points off**: for sale for over a year, a loft room, sold as seen.
+- **A floor area under 20 m² a bedroom** is checked against the floor plan, which wins if the two differ.
 
 Anything Rightmove marks as leasehold or share of freehold is dropped. A few listings do not state the tenure at all: those stay in, flagged "Tenure not stated: check it is freehold", and are dropped later if the tenure turns up as something else.
 
@@ -81,7 +99,7 @@ Before counting on hens or crops, check the deeds and the council: covenants can
 
 ### Schools
 
-Each house for sale shows the primary and secondary whose catchments it is in, with a figure out of 10 for each and one for the pair. 7 means better results than 70% of England's primaries or secondaries. It is there to sort and compare by, and does not change the score.
+Each house for sale shows the primary and secondary whose catchments it is in, with a figure out of 10 for each and one for the pair. 7 means better results than 70% of England's primaries or secondaries. The pair is 7% of the score; one with no results yet counts as average.
 
 - **Catchments** are the council's own map, matched to the house's position. Where two overlap, both schools are shown and the better one counts, unless it is a church school, which may put churchgoers ahead of the catchment. A house within about 50 metres of a boundary says so, because Rightmove's pin is not exact.
 - **Results** are the average of the last three years from the Department for Education: pupils reaching the expected standard in reading, writing and maths at 11, and grade 5 or above in English and maths at GCSE.

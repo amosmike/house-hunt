@@ -1,4 +1,4 @@
-"""Read a house's floor area off its floor plan, with Claude, when the listing does not give it.
+"""Read a house's floor area off its floor plan, with Claude, when the listing gives none or one too small to be right.
 
 Claude copies the figures printed on the plans; the code converts and adds them. A plan is read once.
 """
@@ -9,6 +9,7 @@ import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from . import db
 from .condition import DEFAULT_MODEL, RatingError, StopRating, _claude, fetch_image
 
 PROMPT_VERSION = "2"   # change it to have every plan read again
@@ -83,11 +84,12 @@ def read_one(row: dict, model: str, ask=ask_claude, fetch=fetch_image) -> tuple[
 
 
 def to_read(conn: sqlite3.Connection) -> list[dict]:
-    """Houses for sale with no floor area and a plan that has not been read."""
+    """Houses for sale with a plan that has not been read, and no floor area or one that looks wrong."""
     rows = [dict(r) for r in conn.execute(
-        "SELECT id, address, bedrooms, property_type, floorplan_urls, floorplan_key FROM listings "
+        "SELECT id, address, bedrooms, property_type, size_sqm, size_from, floorplan_urls, floorplan_key FROM listings "
         "WHERE channel IN ('buy', 'land') AND status = 'active' AND excluded IS NULL "
-        "AND (size_sqm IS NULL OR size_from IS NOT NULL) ORDER BY rank IS NULL, rank, id")]
+        "ORDER BY rank IS NULL, rank, id")]
+    rows = [r for r in rows if r["size_sqm"] is None or r["size_from"] or db.too_small(r["size_sqm"], r["bedrooms"])]
     return [r for r in rows if json.loads(r["floorplan_urls"] or "[]")
             and plan_key(json.loads(r["floorplan_urls"])) != r["floorplan_key"]]
 
@@ -115,8 +117,9 @@ def read(conn: sqlite3.Connection, cfg: dict, limit: int | None = None, ask=ask_
                 print(f"[floorplans] {row['id']}: not read ({exc})")
                 continue
             source = None if size is None else "floor plan, less garages and outbuildings" if garage else "floor plan"
+            kept = row["size_sqm"] if size is None and not row["size_from"] else size  # no help: keep what the listing says
             conn.execute("UPDATE listings SET size_sqm = ?, size_from = ?, floorplan_key = ? WHERE id = ?",
-                         (size, source, plan_key(json.loads(row["floorplan_urls"])), row["id"]))
+                         (kept, source, plan_key(json.loads(row["floorplan_urls"])), row["id"]))
             conn.commit()
             summary["found" if size else "not_stated"] += 1
             summary["cost_usd"] = round(summary["cost_usd"] + cost, 4)

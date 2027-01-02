@@ -22,8 +22,17 @@ KEYWORDS = {
     "pets": [r"pets? (considered|allowed|welcome|friendly|accepted|permitted)"],
     "no_pets": [r"no pets", r"pets? not (allowed|permitted|accepted)"],
     "parking": [r"off[- ](street|road) parking", r"\bdriveway\b", r"\bgarage\b", r"allocated parking",
-                r"parking space"],
+                r"parking space", r"\bdrive way\b", r"\bcar ?port\b", r"hard ?standing", r"private parking"],
+    "street_parking": [r"on[- ](street|road) (permit )?parking", r"permit parking", r"parking permit",
+                       r"resident(s|'s|s')? parking"],
+    "vacant": [r"vacant possession"],
+    "loft_room": [r"\b(loft|attic) (room|conversion)", r"converted (loft|attic)"],
+    "as_seen": [r"sold as seen"],
+    "tenanted": [r"tenants? in[- ]situ", r"sitting tenant", r"\b(fully|currently|presently) (let|tenanted)\b",
+                 r"\b(two|three|four|five|six|\d) self[- ]contained (flats|apartments)",
+                 r"\b(licensed|used as an?) (\S+ ){0,2}hmo\b"],
 }
+NUMBERS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6}
 
 
 def clamp(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
@@ -31,7 +40,7 @@ def clamp(value: float, lo: float = 0.0, hi: float = 1.0) -> float:
 
 
 def find_keywords(*texts: str | None) -> set[str]:
-    blob = " ".join(t for t in texts if t).lower()
+    blob = " ".join(t for t in texts if t).lower().replace("\u2019", "'")
     return {name for name, patterns in KEYWORDS.items() if any(re.search(p, blob) for p in patterns)}
 
 
@@ -40,6 +49,23 @@ def listing_text(row: dict) -> list[str]:
     if isinstance(features, str):
         features = json.loads(features)
     return [row.get("summary") or "", " ".join(features), row.get("description") or ""]
+
+
+def sold_with_tenants(row: dict) -> bool:
+    """A house being sold to a landlord: let, or split into flats, with nothing said about it being empty."""
+    words = find_keywords(*listing_text(row))
+    return "tenanted" in words and "vacant" not in words
+
+
+def sure_bedrooms(row: dict) -> int | None:
+    """The bedrooms to count on. Agents list a "two/three bedroom" house as a three: count it as two."""
+    beds = row.get("bedrooms")
+    number = "(" + "|".join(NUMBERS) + r"|\d)"
+    for low, high in re.findall(rf"\b{number} ?(?:/|or|to|-) ?{number}[- ]bed", " ".join(listing_text(row)).lower()):
+        low, high = (NUMBERS.get(n) or int(n) for n in (low, high))
+        if beds == high == low + 1:
+            return low
+    return beds
 
 
 # ---------------------------------------------------------------- areas
@@ -113,6 +139,76 @@ def all_in(row: dict) -> int:
 # ---------------------------------------------------------------- value
 
 
+MIN_TO_MODEL = 40     # with fewer sized houses than this, compare with a median instead
+AREA_PULL = 3.0       # how strongly an area's own price level is pulled towards the rest: about three houses' worth
+
+
+def house_kind(row: dict) -> str:
+    kind = (row.get("property_type") or "").lower()
+    return "semi" if "semi" in kind else "detached" if "detached" in kind else "terraced"
+
+
+def _inverse(matrix: list[list[float]]) -> list[list[float]]:
+    """Gauss-Jordan, with pivoting."""
+    n = len(matrix)
+    rows = [list(map(float, row)) + [float(i == j) for j in range(n)] for i, row in enumerate(matrix)]
+    for col in range(n):
+        pivot = max(range(col, n), key=lambda r: abs(rows[r][col]))
+        rows[col], rows[pivot] = rows[pivot], rows[col]
+        scale = rows[col][col]
+        rows[col] = [v / scale for v in rows[col]]
+        for r in range(n):
+            if r != col and rows[r][col]:
+                factor = rows[r][col]
+                rows[r] = [a - factor * b for a, b in zip(rows[r], rows[col])]
+    return [row[n:] for row in rows]
+
+
+def expected_prices(pool: list[dict], rows: list[dict]) -> dict[int, float]:
+    """What each house would be asking if it were priced like the others: {id: pounds}.
+
+    A ridge regression of log price on log floor area, type, condition and area. It copes with what a price per m²
+    cannot: bigger houses cost less per m², and a terrace costs less than a semi the same size. A house never helps
+    to set its own figure, or a bargain would look less of one. Empty when there are too few houses to learn from.
+    """
+    sizes = typical_sizes(pool)
+    known = [r for r in pool if r.get("price") and r.get("size_sqm")]
+    if len(known) < MIN_TO_MODEL:
+        return {}
+    conditions = [r["condition"] for r in known if r.get("condition") is not None]
+    usual = median(conditions) if conditions else 6
+    areas = sorted({r["area"] for r in known})
+
+    def features(r: dict) -> list[float]:
+        size = r.get("size_sqm") or sizes.get(r.get("bedrooms")) or sizes[None]
+        condition = r["condition"] if r.get("condition") is not None else usual
+        kind = house_kind(r)
+        return [1, math.log(size / 90), kind == "detached", kind == "terraced", condition - usual,
+                *(r["area"] == a for a in areas)]
+
+    def dot(a: list[float], b: list[float]) -> float:
+        return sum(x * y for x, y in zip(a, b))
+
+    table = [features(r) for r in known]
+    target = [math.log(r["price"]) for r in known]
+    columns = list(zip(*table))
+    plain = len(columns) - len(areas)
+    inverse = _inverse([[dot(a, b) + (i == j) * (0.01 if i < plain else AREA_PULL) for j, b in enumerate(columns)]
+                        for i, a in enumerate(columns)])
+    weights = [dot(row, [dot(c, target) for c in columns]) for row in inverse]
+
+    actual = {r["id"]: y for r, y in zip(known, target)}
+    out = {}
+    for r in rows:
+        x = features(r)
+        guess = dot(weights, x)
+        if r["id"] in actual:  # the same answer as fitting again without this house
+            pull = dot(x, [dot(row, x) for row in inverse])
+            guess = (guess - pull * actual[r["id"]]) / (1 - pull)
+        out[r["id"]] = math.exp(guess)
+    return out
+
+
 def build_benchmarks(pool: list[dict], channel: str) -> dict:
     """Medians to compare against. Buy: £ per m² by area, work included. Rent: rent by bedroom count."""
     if channel == "buy":
@@ -148,11 +244,11 @@ def versus(ratio: float) -> str:
     return f"{abs(1 - ratio):.0%} {'below' if ratio < 1 else 'above'}"
 
 
-def value_score(ratio: float | None, confidence: float = 1.0) -> float:
-    """ratio = this listing / benchmark. 25% cheaper scores 1, level 0.5, 25% dearer 0."""
+def value_score(ratio: float | None, confidence: float = 1.0, full: float = 0.25) -> float:
+    """ratio = this listing / benchmark. `full` cheaper (25%) scores 1, level 0.5, the same dearer 0."""
     if ratio is None:
         return 0.5
-    return clamp(0.5 + (1 - ratio) * 2 * confidence)
+    return clamp(0.5 + (1 - ratio) * 0.5 / full * confidence)
 
 
 # ---------------------------------------------------------------- buy
@@ -185,6 +281,8 @@ def negotiability(row: dict, today: date, history: list[tuple[str, int]], keywor
             up.append(f"listed only {days} days ago")
         else:
             facts.append(f"On the market {days} days")
+        if days >= 365:
+            facts.append("For sale for over a year: ask why it has not sold")
 
     drops = sum(1 for (_, a), (_, b) in zip(history, history[1:]) if b < a)
     first = history[0][1] if history else row.get("price")
@@ -271,9 +369,22 @@ def preference_score(row: dict, prefer: dict) -> float:
     if wanted:
         parts.append(1.0 if any(is_type(w, (row.get("property_type") or "").lower()) for w in wanted) else 0.0)
     if prefer.get("bedrooms"):
-        short = max(0, prefer["bedrooms"] - (row.get("bedrooms") or 0))
+        short = max(0, prefer["bedrooms"] - (sure_bedrooms(row) or 0))
         parts.append({0: 1.0, 1: 0.5}.get(short, 0.0))
     return sum(parts) / len(parts) if parts else 0.5  # no preference: the same for every house
+
+
+def space_score(row: dict, sizes: dict, cfg: dict) -> float:
+    """0-1 for how big the house is, between the `small` and `big` floor areas. An unlisted size is guessed from the bedrooms."""
+    size = row.get("size_sqm") or sizes.get(row.get("bedrooms")) or sizes.get(None)
+    small, big = cfg.get("small", 60), cfg.get("big", 120)
+    return clamp((size - small) / (big - small)) if size else 0.5
+
+
+def schools_score(row: dict) -> float:
+    """0-1 for the results of the schools whose catchments it is in. One with no figure counts as average."""
+    found = [row.get("primary_results"), row.get("secondary_results")]
+    return sum(5 if r is None else r for r in found) / len(found) / 10
 
 
 def lisa_fit(price: int, cap: int) -> tuple[float, int]:
@@ -282,7 +393,7 @@ def lisa_fit(price: int, cap: int) -> tuple[float, int]:
     return (1.0 if gap == 0 else 0.8 * clamp(1 - gap / price / 0.10)), gap
 
 
-def penalties(row: dict, keywords: set[str]) -> tuple[int, list[str]]:
+def penalties(row: dict, keywords: set[str], street_parking: int = 0) -> tuple[int, list[str]]:
     """Points off for things that matter whatever else the house has going for it."""
     points, facts = 0, []
     if not row.get("tenure"):
@@ -296,6 +407,16 @@ def penalties(row: dict, keywords: set[str]) -> tuple[int, list[str]]:
     if "cash_only" in keywords:
         points += 30
         facts.append("Cash buyers only")
+    if "loft_room" in keywords:
+        facts.append("Has a loft room: check it was signed off by building control before counting it as a bedroom")
+    if "as_seen" in keywords:
+        facts.append("Some or all of it is sold as seen: ask what is unfinished")
+    if street_parking and "parking" not in keywords:  # Rightmove's parking box is ticked for these too
+        if "street_parking" in keywords:
+            points += street_parking
+            facts.append(f"Parking looks to be on the street only: {street_parking} points off")
+        else:
+            facts.append("The listing does not say what the parking is: check")
     return points, facts
 
 
@@ -316,21 +437,27 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
     if row.get("epc_rating"):
         facts.append(f"Energy rating {row['epc_rating']}")
 
-    ppsqm = benchmark = ratio = None
-    confidence = 1.0
+    benchmark = ratio = None
+    ppsqm = price / row["size_sqm"] if row.get("size_sqm") else None
+    confidence = 1.0 if ppsqm else 0.6  # without a floor area any comparison is much rougher
     compared_to = "similar homes"
-    if row.get("size_sqm"):
-        ppsqm = price / row["size_sqm"]
+    full = 0.25
+    expected = bench.get("expected", {}).get(row.get("id"))
+    if expected:
+        benchmark, ratio, full = expected, price / expected, 0.20  # a closer comparison, so less of a gap means as much
+        same = "size, type, condition and area" if ppsqm else "type, condition and area, guessing its size from its bedrooms"
+        facts.append(f"{f'£{ppsqm:,.0f} per m². ' if ppsqm else 'No floor area listed. '}"
+                     f"Asking {versus(ratio)} the £{expected:,.0f} usual for its {same}")
+        if repair:
+            facts.append(f"About £{repair:,} of work to bring it up to good condition")
+    elif ppsqm:
         benchmark = bench["sqm_by_area"].get(row["area"]) or bench["sqm_overall"]
         scope = row["area"] if row["area"] in bench["sqm_by_area"] else "Chester"
         if benchmark:
             ratio = all_in(row) / row["size_sqm"] / benchmark
             facts.append(f"£{ppsqm:,.0f} per m²{worked}, {versus(ratio)} the {scope} median (£{benchmark:,.0f})")
-        if row.get("size_from"):
-            facts.append(f"{row['size_sqm']:.0f} m², read off the {row['size_from']}")
     else:
         benchmark = bench["price_by_beds"].get(row.get("bedrooms"))
-        confidence = 0.6  # price per bedroom is a much rougher guide
         compared_to = f"other {row.get('bedrooms')}-beds"
         if benchmark:
             ratio = all_in(row) / benchmark
@@ -338,7 +465,9 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
                          f"{row['bedrooms']}-bed (£{benchmark:,.0f})")
         else:
             facts.append("No floor area listed")
-    value = value_score(ratio, confidence)
+    if ppsqm and row.get("size_from"):
+        facts.append(f"{row['size_sqm']:.0f} m², read off the {row['size_from']}")
+    value = value_score(ratio, confidence, full)
 
     sold_columns, sold_signals = sold or ({}, [])
     facts += sold_signals  # for reference only: sold prices carry no floor area, so they do not move the score
@@ -364,12 +493,18 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
             facts.append(f"£{gap:,} ({needed:.1%}) over the £{cap:,} LISA cap: a stretch")
     why = offer_line(offer, offer_pct, down, up)
     preference = preference_score(row, cfg.get("prefer") or {})
+    if sure_bedrooms(row) != row.get("bedrooms"):
+        facts.append(f"Listed with {row['bedrooms']} bedrooms, but the agent calls it {sure_bedrooms(row)} or "
+                     f"{row['bedrooms']}: counted as {sure_bedrooms(row)}")
     condition = row["condition"] / 10 if row.get("condition") is not None else UNRATED
+    space = space_score(row, bench.get("sizes", {}), cfg.get("space") or {})
+    school = schools_score(row)
 
     total = 100 * (weights["area"] * row["area_rating"] / 10 + weights["value"] * value
                    + weights["negotiability"] * leverage + weights["lisa"] * lisa
-                   + weights.get("preference", 0) * preference + weights.get("condition", 0) * condition)
-    points, warnings = penalties(row, keywords)
+                   + weights.get("preference", 0) * preference + weights.get("condition", 0) * condition
+                   + weights.get("space", 0) * space + weights.get("schools", 0) * school)
+    points, warnings = penalties(row, keywords, cfg.get("street_parking_points", 0))
     total -= points
     facts += warnings
     rules = cfg.get("condition") or {}
@@ -388,6 +523,8 @@ def score_buy(row: dict, bench: dict, cfg: dict, today: date, history: list[tupl
         "score_lisa": round(lisa, 3),
         "score_preference": round(preference, 3),
         "score_condition": round(condition, 3) if row.get("condition") is not None else None,
+        "score_space": round(space, 3),
+        "score_schools": round(school, 3),
         "repair_cost": row.get("repair_cost"),
         "price_per_sqm": round(ppsqm) if ppsqm else None,
         "benchmark": round(benchmark) if benchmark else None,

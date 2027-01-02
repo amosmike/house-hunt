@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS listings (
     score_lisa          REAL,
     score_extras        REAL,
     price_per_sqm       REAL,
-    benchmark           REAL,                  -- what it was compared against
+    benchmark           REAL,                  -- to buy: the usual price for a house like it. Rent: the median for its bedrooms
     value_vs_benchmark  REAL,                  -- -0.10 = 10% cheaper than the benchmark
     offer_price         INTEGER,               -- what to offer
     offer_vs_asking     REAL,                  -- -0.05 = 5% under asking
@@ -141,6 +141,8 @@ ADDED_COLUMNS = {
     "condition_key": "TEXT",         # which set of photos was rated
     "condition_on": "TEXT",
     "score_condition": "REAL",
+    "score_space": "REAL",
+    "score_schools": "REAL",
     "auction": "INTEGER",
     "land_words": "TEXT",            # JSON list: the keywords that found it
     "land": "REAL",                  # 0-10: room to grow food and keep a few hens
@@ -195,7 +197,7 @@ DETAIL_FIELDS = [
 ]
 SCORE_FIELDS = [
     "area", "score", "score_area", "score_value", "score_negotiability", "score_lisa", "score_preference",
-    "score_condition", "repair_cost",
+    "score_condition", "score_space", "score_schools", "repair_cost",
     "score_extras", "price_per_sqm", "benchmark", "value_vs_benchmark", "offer_price",
     "offer_vs_asking", "offer_why", "lisa_gap", "signals", "rank",
     "street_sales", "street_median", "area_sold_median", "area_sold_n",
@@ -206,6 +208,7 @@ SCORE_FIELDS = [
 TOO_FAR = "too far to walk"
 TOO_NOISY = "too noisy"
 FLOOD_RISK = "flood risk"
+TENANTED = "sold with tenants"   # priced for landlords, so not compared with either
 IN_MARKET = f"(excluded IS NULL OR excluded IN ('{TOO_FAR}', '{TOO_NOISY}', '{FLOOD_RISK}'))"
 
 SCHOOL_FIELDS = ["primary_school", "secondary_school", "primary_results", "secondary_results", "schools", "school_notes"]
@@ -273,7 +276,16 @@ def _upsert(conn: sqlite3.Connection, item: dict, today: str) -> str:
     return event
 
 
+def too_small(size_sqm: float | None, bedrooms: int | None) -> bool:
+    """Under 20 m² a bedroom is more often a slip than a tiny house, so it is worth checking against the floor plan."""
+    return bool(size_sqm and bedrooms and size_sqm < 20 * bedrooms)
+
+
 def apply_detail(conn: sqlite3.Connection, listing_id: int, detail: dict, today: str) -> None:
+    """Store what the property page says. Its floor area beats one read off a plan, unless it is too small to be right."""
+    row = conn.execute("SELECT size_from, bedrooms FROM listings WHERE id = ?", (listing_id,)).fetchone()
+    if row and row["size_from"] and too_small(detail["size_sqm"], row["bedrooms"]):
+        detail = {**detail, "size_sqm": None}
     conn.execute(
         f"""UPDATE listings SET {', '.join(f'{f} = ?' for f in DETAIL_FIELDS)},
                 size_sqm = COALESCE(?, size_sqm),
