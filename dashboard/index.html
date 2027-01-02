@@ -3,8 +3,8 @@
 <style>
   .hh { display: flex; flex-direction: column; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
   .hh-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; }
-  .hh-lede { margin: var(--cds-gap-xs) 0 0; max-width: 72ch; }
-  .hh-note { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0; max-width: 80ch; }
+  .hh-lede { margin: var(--cds-gap-xs) 0 0; }
+  .hh-note { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0; }
   .hh-tabs { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs); border-bottom: 1px solid var(--color-border-line); }
   .hh-tab { background: none; border: 0; border-bottom: 2px solid transparent; padding: var(--cds-pad-sm) var(--cds-pad-md); font: inherit; color: var(--color-fg-muted); cursor: pointer; }
   .hh-tab[aria-selected="true"] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
@@ -65,7 +65,7 @@
   .hh-key .hh-area i { border-radius: 3px; }
   .hh-house { margin-top: var(--cds-gap-md); padding-top: var(--cds-gap-md); border-top: 1px solid var(--color-border-line); font-size: var(--cds-font-size-body); line-height: 1.5; }
   .hh-house a { color: var(--color-fg); font-weight: var(--cds-font-weight-medium); text-underline-offset: 2px; }
-  .hh-house div { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); max-width: 90ch; }
+  .hh-house div { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
   @media print {
     .hh-tabs, .hh-controls { display: none; }
     .hh-section + .hh-section { break-before: page; }
