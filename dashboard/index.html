@@ -88,7 +88,7 @@
 
   <section class="hh-section" id="buy" role="tabpanel">
     <div class="hh-tiles">
-      <div class="hh-card" id="buy-tile-count"><div class="hh-num dash-skeleton" data-draw="buy-count" data-source="buy_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">on the market: freehold, garden, parking, within budget, up to 35 minutes' walk from Chester station, no high road or railway noise</div></div>
+      <div class="hh-card" id="buy-tile-count"><div class="hh-num dash-skeleton" data-draw="buy-count" data-source="buy_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">on the market: freehold, garden, parking, within budget, up to 35 minutes' walk from Chester station, no high noise, low flood risk</div></div>
       <div class="hh-card" id="buy-tile-sweet"><div class="hh-num dash-skeleton" data-draw="buy-sweet" data-source="buy_summary" data-field="sweet_spot" data-row="0">—</div><div class="hh-label">★ in the sweet spot: a house type you prefer with at least the bedrooms you want</div></div>
       <div class="hh-card" id="buy-tile-lisa"><div class="hh-num dash-skeleton" data-draw="buy-lisa" data-source="buy_summary" data-field="under_cap" data-row="0">—</div><div class="hh-label">asking £450,000 or less, so a LISA can be used as listed</div></div>
       <div class="hh-card" id="buy-tile-price"><div class="hh-num dash-skeleton" data-draw="buy-median" data-source="buy_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median asking price</div></div>
@@ -138,7 +138,6 @@
         </select></label>
         <label><input type="checkbox" id="buy-sweet-only"> ★ Sweet spot only</label>
         <label><input type="checkbox" id="buy-lisa-only"> LISA cap or under only</label>
-        <label><input type="checkbox" id="buy-dry-only"> Low flood risk only</label>
       </div>
       <div class="hh-tablewrap">
         <table class="hh-table" data-source="buy" data-row-key="id">
@@ -169,7 +168,7 @@
 
   <section class="hh-section" id="land" role="tabpanel" hidden>
     <div class="hh-tiles">
-      <div class="hh-card" id="land-tile-count"><div class="hh-num dash-skeleton" data-draw="land-count" data-source="land_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">houses for sale with room to grow food and keep a few hens, none with high noise where it is mapped (England only)</div></div>
+      <div class="hh-card" id="land-tile-count"><div class="hh-num dash-skeleton" data-draw="land-count" data-source="land_summary" data-field="on_market" data-row="0">—</div><div class="hh-label">houses for sale with room to grow food and keep a few hens, none with high noise or more than a low flood risk where that is mapped (England only)</div></div>
       <div class="hh-card" id="land-tile-acre"><div class="hh-num dash-skeleton" data-draw="land-acre" data-source="land_summary" data-field="over_half_acre" data-row="0">—</div><div class="hh-label">of them state a plot of half an acre or more</div></div>
       <div class="hh-card" id="land-tile-median"><div class="hh-num dash-skeleton" data-draw="land-median" data-source="land_summary" data-field="median_price" data-row="0">—</div><div class="hh-label">median asking price</div></div>
       <div class="hh-card" id="land-tile-near"><div class="hh-num dash-skeleton" data-draw="land-near" data-source="land_summary" data-field="nearest_miles" data-row="0">—</div><div class="hh-label">miles from the centre of Chester to the nearest one</div></div>
@@ -352,7 +351,7 @@
   // Shared helpers and the page's own filter state.
   const num = (v) => (v === null || v === undefined || v === '' ? null : +v);
   window.hh = {
-    state: { area: '', sort: 'rank', lisaOnly: false, sweetOnly: false, dryOnly: false },
+    state: { area: '', sort: 'rank', lisaOnly: false, sweetOnly: false },
     // A full match on the preferred type and bedrooms. With no preference set every house scores 0.5, so none is marked.
     sweet: (r) => r.score_preference !== undefined && r.score_preference !== '' && +r.score_preference === 1,
     num,
@@ -603,7 +602,6 @@
     if (state.area) rows = rows.filter((r) => r.area === state.area);
     if (state.lisaOnly) rows = rows.filter((r) => num(r.lisa_gap) === 0);
     if (state.sweetOnly) rows = rows.filter(sweet);
-    if (state.dryOnly) rows = rows.filter((r) => ['Very low', 'Low'].includes(r.flood));
     const key = state.sort;
     const value = (r) => (key === 'listed_on' ? r.listed_on || '9999' : key === 'noise' ? loudness(r) : num(r[key]));
     return rows.slice().sort((a, b) => {
@@ -650,8 +648,6 @@
   const lisaOnly = document.getElementById('buy-lisa-only');
   if (lisaOnly) lisaOnly.addEventListener('change', () => { state.lisaOnly = lisaOnly.checked; dash.draw('buy-rows'); dash.draw('buy-map'); });
 
-  const dryOnly = document.getElementById('buy-dry-only');
-  if (dryOnly) dryOnly.addEventListener('change', () => { state.dryOnly = dryOnly.checked; dash.draw('buy-rows'); dash.draw('buy-map'); });
 
   const sweetOnly = document.getElementById('buy-sweet-only');
   if (sweetOnly) sweetOnly.addEventListener('change', () => { state.sweetOnly = sweetOnly.checked; dash.draw('buy-rows'); dash.draw('buy-map'); });

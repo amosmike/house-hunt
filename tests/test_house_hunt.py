@@ -1121,22 +1121,23 @@ def test_a_plan_is_read_once_and_the_listings_own_size_wins(tmp_path):
     assert tuple(conn.execute("SELECT size_sqm, size_from FROM listings").fetchone()) == (90.0, None)
 
 
-def test_noisy_houses_and_farms_are_dropped_but_still_compared_with(tmp_path):
+@pytest.mark.parametrize("column, setting, reason", [("noise", "max_noise", db.TOO_NOISY), ("flood", "max_flood_risk", db.FLOOD_RISK)])
+def test_noisy_or_flood_risk_houses_and_farms_are_dropped_but_still_compared_with(tmp_path, column, setting, reason):
     conn = db.connect(tmp_path / "t.db")
-    for i, (channel, noise) in enumerate([("buy", "Low"), ("buy", "Medium"), ("buy", "High"), ("buy", None),
+    for i, (channel, level) in enumerate([("buy", "Low"), ("buy", "Medium"), ("buy", "High"), ("buy", None),
                                           ("land", "High"), ("land", None)], start=1):
         raw = {"id": i, "displayAddress": "Hoole", "price": {"amount": 300000}, "bedrooms": 3, "location": {"latitude": 53.19, "longitude": -2.885}}
         db.upsert_from_search(conn, rightmove.parse_listing(raw, channel), "2026-12-29")
-        conn.execute("UPDATE listings SET noise = ? WHERE id = ?", (noise, i))
-    cfg = {"buy": {**BUY_CFG, "max_noise": "Medium"}, "rent": RENT_CFG, "areas": AREAS}
-    dropped = lambda: [r["id"] for r in conn.execute("SELECT id FROM listings WHERE excluded = ? ORDER BY id", (db.TOO_NOISY,))]
+        conn.execute(f"UPDATE listings SET {column} = ? WHERE id = ?", (level, i))
+    cfg = {"buy": {**BUY_CFG, setting: "Medium"}, "rent": RENT_CFG, "areas": AREAS}
+    dropped = lambda: [r["id"] for r in conn.execute("SELECT id FROM listings WHERE excluded = ? ORDER BY id", (reason,))]
     pipeline.rescore(conn, cfg, TODAY, {})
     assert dropped() == [3, 5] and [r["id"] for r in report.load(conn, "buy", {})] == [1, 2, 4]
     assert conn.execute("SELECT on_market FROM market_snapshots WHERE channel = 'buy'").fetchone()[0] == 4
-    cfg["buy"]["max_noise"] = "Low"
+    cfg["buy"][setting] = "Low"
     pipeline.rescore(conn, cfg, TODAY, {})
     assert dropped() == [2, 3, 5]
-    del cfg["buy"]["max_noise"]
+    del cfg["buy"][setting]
     pipeline.rescore(conn, cfg, TODAY, {})
     assert dropped() == []
 

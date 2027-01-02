@@ -17,6 +17,10 @@ from .rightmove import Client, Gone, ParseError, fetch_detail, fetch_keywords, f
 CHANNELS = ("buy", "rent")
 EXCLUDED_TYPES = {"house share", "flat share", "retirement property", "park home", "mobile home",
                   "plot", "land", "farm land"}
+SURROUNDINGS_RULES = {  # column: the setting for the worst level to accept, the levels from best to worst, why it was dropped
+    "noise": ("max_noise", surroundings.NOISE_LEVELS, db.TOO_NOISY),
+    "flood": ("max_flood_risk", surroundings.BANDS, db.FLOOD_RISK),
+}
 COMPARE_WINDOW_DAYS = 180  # how far back removed listings still count as comparables
 
 
@@ -91,16 +95,14 @@ def apply_walk_rule(conn: sqlite3.Connection, cfg: dict) -> None:
             conn.execute("UPDATE listings SET excluded = ? WHERE id = ?", (db.TOO_FAR, r["id"]))
 
 
-def apply_noise_rule(conn: sqlite3.Connection, cfg: dict) -> None:
-    """Drop houses for sale with more road or railway noise than we will put up with. One with no reading stays."""
-    conn.execute("UPDATE listings SET excluded = NULL WHERE excluded = ?", (db.TOO_NOISY,))
-    limit = cfg["buy"].get("max_noise")
-    if not limit:
-        return
-    levels = surroundings.NOISE_LEVELS
-    for level in levels[levels.index(limit) + 1:]:
-        conn.execute("UPDATE listings SET excluded = ? WHERE channel IN ('buy', 'land') AND excluded IS NULL AND noise = ?",
-                     (db.TOO_NOISY, level))
+def apply_surroundings_rules(conn: sqlite3.Connection, cfg: dict) -> None:
+    """Drop houses for sale with more noise or flood risk than we will put up with. One with no reading stays."""
+    for column, (setting, levels, reason) in SURROUNDINGS_RULES.items():
+        conn.execute("UPDATE listings SET excluded = NULL WHERE excluded = ?", (reason,))
+        limit = cfg["buy"].get(setting)
+        for level in levels[levels.index(limit) + 1:] if limit else []:
+            conn.execute(f"UPDATE listings SET excluded = ? WHERE channel IN ('buy', 'land') AND excluded IS NULL AND {column} = ?",
+                         (reason, level))
 
 
 def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | None = None,
@@ -233,7 +235,7 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
     history = db.price_changes(conn)
     apply_tenure_rule(conn, cfg)
     apply_walk_rule(conn, cfg)
-    apply_noise_rule(conn, cfg)
+    apply_surroundings_rules(conn, cfg)
     conn.execute("UPDATE listings SET rank = NULL WHERE excluded IS NOT NULL")
     comps = sold.build_comparables(sold.load_sales(conn, cfg), bool(cfg["buy"].get("freehold_only")))
     buy_cfg = {**buy_config(conn, cfg), "condition": cfg.get("condition")}
