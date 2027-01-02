@@ -1121,6 +1121,26 @@ def test_a_plan_is_read_once_and_the_listings_own_size_wins(tmp_path):
     assert tuple(conn.execute("SELECT size_sqm, size_from FROM listings").fetchone()) == (90.0, None)
 
 
+def test_noisy_houses_and_farms_are_dropped_but_still_compared_with(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    for i, (channel, noise) in enumerate([("buy", "Low"), ("buy", "Medium"), ("buy", "High"), ("buy", None),
+                                          ("land", "High"), ("land", None)], start=1):
+        raw = {"id": i, "displayAddress": "Hoole", "price": {"amount": 300000}, "bedrooms": 3, "location": {"latitude": 53.19, "longitude": -2.885}}
+        db.upsert_from_search(conn, rightmove.parse_listing(raw, channel), "2026-12-29")
+        conn.execute("UPDATE listings SET noise = ? WHERE id = ?", (noise, i))
+    cfg = {"buy": {**BUY_CFG, "max_noise": "Medium"}, "rent": RENT_CFG, "areas": AREAS}
+    dropped = lambda: [r["id"] for r in conn.execute("SELECT id FROM listings WHERE excluded = ? ORDER BY id", (db.TOO_NOISY,))]
+    pipeline.rescore(conn, cfg, TODAY, {})
+    assert dropped() == [3, 5] and [r["id"] for r in report.load(conn, "buy", {})] == [1, 2, 4]
+    assert conn.execute("SELECT on_market FROM market_snapshots WHERE channel = 'buy'").fetchone()[0] == 4
+    cfg["buy"]["max_noise"] = "Low"
+    pipeline.rescore(conn, cfg, TODAY, {})
+    assert dropped() == [2, 3, 5]
+    del cfg["buy"]["max_noise"]
+    pipeline.rescore(conn, cfg, TODAY, {})
+    assert dropped() == []
+
+
 def test_houses_too_far_to_walk_are_dropped_but_still_compared_with(tmp_path):
     conn = db.connect(tmp_path / "t.db")
     walks = {1: 20, 2: 36, 3: None, 4: "not looked up", 5: 35}

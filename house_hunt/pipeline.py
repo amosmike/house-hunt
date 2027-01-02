@@ -91,6 +91,18 @@ def apply_walk_rule(conn: sqlite3.Connection, cfg: dict) -> None:
             conn.execute("UPDATE listings SET excluded = ? WHERE id = ?", (db.TOO_FAR, r["id"]))
 
 
+def apply_noise_rule(conn: sqlite3.Connection, cfg: dict) -> None:
+    """Drop houses for sale with more road or railway noise than we will put up with. One with no reading stays."""
+    conn.execute("UPDATE listings SET excluded = NULL WHERE excluded = ?", (db.TOO_NOISY,))
+    limit = cfg["buy"].get("max_noise")
+    if not limit:
+        return
+    levels = surroundings.NOISE_LEVELS
+    for level in levels[levels.index(limit) + 1:]:
+        conn.execute("UPDATE listings SET excluded = ? WHERE channel IN ('buy', 'land') AND excluded IS NULL AND noise = ?",
+                     (db.TOO_NOISY, level))
+
+
 def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | None = None,
            data_dir: Path | None = None) -> dict:
     client = Client()
@@ -221,6 +233,7 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
     history = db.price_changes(conn)
     apply_tenure_rule(conn, cfg)
     apply_walk_rule(conn, cfg)
+    apply_noise_rule(conn, cfg)
     conn.execute("UPDATE listings SET rank = NULL WHERE excluded IS NOT NULL")
     comps = sold.build_comparables(sold.load_sales(conn, cfg), bool(cfg["buy"].get("freehold_only")))
     buy_cfg = {**buy_config(conn, cfg), "condition": cfg.get("condition")}

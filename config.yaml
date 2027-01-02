@@ -7,6 +7,7 @@ buy:
   exclude_auctions: true
   freehold_only: true        # drops leasehold and share of freehold; "tenure not stated" stays in, flagged
   max_walk: {to: Chester station, minutes: 35}   # leave out anything further on foot; "to" is a place under travel. Delete for no limit
+  max_noise: Medium          # the most road and railway noise to accept: Low, Medium or High. Covers farms too. Delete for no limit
   lisa_price_cap: 450000     # a LISA can only go towards a home bought for this or less
   typical_discount: 0.035    # what homes go for under asking; replaced by our own figure once 10 tracked houses sell
   weights:                   # must add up to 1

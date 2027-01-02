@@ -45,6 +45,8 @@ def main() -> None:
     limit = cfg["buy"].get("max_walk")
     if limit and limit["to"] not in [p["name"] for p in cfg["travel"]["places"]]:
         parser.error(f"buy: max_walk is to {limit['to']!r}, which is not a place under travel")
+    if cfg["buy"].get("max_noise") not in (None, *surroundings.NOISE_LEVELS):
+        parser.error(f"buy: max_noise must be one of {', '.join(surroundings.NOISE_LEVELS)}")
     notes = pipeline.load_notes(ROOT / "notes.csv")
     today = pipeline.today_uk()
     if args.command == "dashboard":

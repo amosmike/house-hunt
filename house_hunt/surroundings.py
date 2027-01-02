@@ -166,6 +166,9 @@ def rail_noise(shapes: Shapes, e: float, n: float) -> float | None:
     return values[len(values) // 2] or None
 
 
+NOISE_LEVELS = ("Low", "Medium", "High")
+
+
 def noise_level(road: float | None, rail: float | None) -> str | None:
     """Low is under the World Health Organization's guideline for road traffic, 53 decibels averaged over the day,
     evening and night. High is 60 or more."""
