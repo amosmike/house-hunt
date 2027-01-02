@@ -13,6 +13,8 @@ from statistics import median
 
 import requests
 
+from . import db
+
 BOE_URL = "https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp"
 HPI_URL = "https://landregistry.data.gov.uk/data/ukhpi/region/{region}.json"
 USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
@@ -92,7 +94,7 @@ def snapshot(conn: sqlite3.Connection, today: date) -> None:
         rows = conn.execute(
             "SELECT l.price, l.price_per_sqm, l.listed_on, l.rm_reduced_on, "
             "(SELECT price FROM price_history p WHERE p.listing_id = l.id ORDER BY seen_on LIMIT 1) AS first_price "
-            "FROM listings l WHERE channel = ? AND status = 'active' AND excluded IS NULL AND price IS NOT NULL",
+            f"FROM listings l WHERE channel = ? AND status = 'active' AND {db.IN_MARKET} AND price IS NOT NULL",
             (channel,)).fetchall()
         if not rows:
             continue
@@ -100,7 +102,7 @@ def snapshot(conn: sqlite3.Connection, today: date) -> None:
         days = [(today - date.fromisoformat(r["listed_on"])).days for r in rows if r["listed_on"]]
         per_sqm = [r["price_per_sqm"] for r in rows if r["price_per_sqm"]]
         count = lambda where: conn.execute(  # noqa: E731
-            f"SELECT COUNT(*) FROM listings WHERE channel = ? AND excluded IS NULL AND {where} > ?",
+            f"SELECT COUNT(*) FROM listings WHERE channel = ? AND {db.IN_MARKET} AND {where} > ?",
             (channel, week_ago)).fetchone()[0]
         conn.execute(
             "INSERT OR REPLACE INTO market_snapshots VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",

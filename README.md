@@ -6,6 +6,7 @@ Tracks houses in Chester on Rightmove, to buy and to rent, gives each one a scor
 |---|---|---|
 | Max price | set in `.env` | set in `.env` |
 | Must have | garden and parking, freehold | garden |
+| On foot | 35 minutes or less to Chester station (`max_walk` in `config.yaml`) | no limit |
 | Left out | leasehold, retirement, shared ownership, auctions | house shares, student lets, retirement, short lets |
 
 Houses only (detached, semi-detached, terraced). The budget, search location, area ratings and preferences are private and live in `.env`; the rest is in [config.yaml](config.yaml).
@@ -94,7 +95,7 @@ Each house for sale also shows what is around it. None of this changes the score
 
 - **Flood risk** is the Environment Agency's: very low, low, medium or high, for rivers and the sea and for surface water (heavy rain that the drains cannot take). The list shows the worse of the two. High is more than a 1 in 30 chance in a year, medium 1 in 100 to 1 in 30, low 1 in 1,000 to 1 in 100.
 - **Noise** is Defra's map of road and railway noise, in decibels averaged over day, evening and night. Low is under 53, the World Health Organization's guideline for roads; high is 60 or more. Aircraft are not included, and the railway map is from 2017 and starts at 55.
-- **Travel** is the time by car and on foot to the places under `travel` in `config.yaml`, from OpenStreetMap routing, with no allowance for traffic. Add your own places there, but the repo's data shows the times, so anyone could work out roughly where a place is.
+- **Travel** is the time by car and on foot to the places under `travel` in `config.yaml`, from OpenStreetMap routing, with no allowance for traffic. Houses to buy that are too long a walk from one of them can be left out with `max_walk`, now 35 minutes from Chester station. They are still scored behind the scenes, so that prices are compared across the whole city and changing the limit brings them straight back. Farms and rentals have no limit, and a new house is shown until its walk has been looked up. Add your own places there, but the repo's data shows the times, so anyone could work out roughly where a place is.
 
 Flood risk and noise are read in a 30 metre circle round Rightmove's pin, which is often in the road or a few doors off. A medium or high risk from a river within 60 metres is noted. Before relying on either, [check the exact address on GOV.UK](https://www.gov.uk/check-long-term-flood-risk). Both maps stop at the Welsh border: houses in Wales say "not checked" and are left blank.
 

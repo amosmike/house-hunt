@@ -78,6 +78,19 @@ def apply_tenure_rule(conn: sqlite3.Connection, cfg: dict) -> None:
                      "AND excluded IS NULL AND tenure IS NOT NULL AND UPPER(tenure) <> 'FREEHOLD'")
 
 
+def apply_walk_rule(conn: sqlite3.Connection, cfg: dict) -> None:
+    """Drop houses to buy that are too long a walk from a place. Farms are meant to be further out, so they stay,
+    and so does a house whose walk has not been looked up yet."""
+    conn.execute("UPDATE listings SET excluded = NULL WHERE excluded = ?", (db.TOO_FAR,))
+    limit = cfg["buy"].get("max_walk")
+    if not limit:
+        return
+    for r in conn.execute("SELECT id, travel FROM listings WHERE channel = 'buy' AND excluded IS NULL AND travel IS NOT NULL").fetchall():
+        times = json.loads(r["travel"]).get(limit["to"])
+        if times and (times["walk"] is None or times["walk"] > limit["minutes"]):  # None: miles away
+            conn.execute("UPDATE listings SET excluded = ? WHERE id = ?", (db.TOO_FAR, r["id"]))
+
+
 def scrape(conn: sqlite3.Connection, cfg: dict, today: date, max_details: int | None = None,
            data_dir: Path | None = None) -> dict:
     client = Client()
@@ -207,12 +220,13 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
     cutoff = (today - timedelta(days=COMPARE_WINDOW_DAYS)).isoformat()
     history = db.price_changes(conn)
     apply_tenure_rule(conn, cfg)
+    apply_walk_rule(conn, cfg)
     conn.execute("UPDATE listings SET rank = NULL WHERE excluded IS NOT NULL")
     comps = sold.build_comparables(sold.load_sales(conn, cfg), bool(cfg["buy"].get("freehold_only")))
     buy_cfg = {**buy_config(conn, cfg), "condition": cfg.get("condition")}
     for channel in CHANNELS:
         rows = [dict(r) for r in conn.execute(
-            "SELECT * FROM listings WHERE channel = ? AND excluded IS NULL AND price IS NOT NULL", (channel,))]
+            f"SELECT * FROM listings WHERE channel = ? AND {db.IN_MARKET} AND price IS NOT NULL", (channel,))]
         for row in rows:
             row["area"], row["area_rating"] = scoring.assign_area(
                 row["address"], row["lat"], row["lon"], cfg["areas"])
@@ -230,7 +244,7 @@ def rescore(conn: sqlite3.Connection, cfg: dict, today: date, notes: dict[int, d
             else:
                 row["scores"] = scoring.score_rent(row, bench, cfg["rent"], today, past)
         ranked = sorted(
-            (r for r in active if (notes.get(r["id"], {}).get("status") or "").lower() != "rejected"),
+            (r for r in active if not r["excluded"] and (notes.get(r["id"], {}).get("status") or "").lower() != "rejected"),
             key=lambda r: -r["scores"]["score"])
         for position, row in enumerate(ranked, start=1):
             row["scores"]["rank"] = position

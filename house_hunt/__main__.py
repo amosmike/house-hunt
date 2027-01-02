@@ -42,6 +42,9 @@ def main() -> None:
         total = sum(cfg[channel]["weights"].values())
         if abs(total - 1) > 0.001:
             parser.error(f"{channel} weights add up to {total:g}, not 1")
+    limit = cfg["buy"].get("max_walk")
+    if limit and limit["to"] not in [p["name"] for p in cfg["travel"]["places"]]:
+        parser.error(f"buy: max_walk is to {limit['to']!r}, which is not a place under travel")
     notes = pipeline.load_notes(ROOT / "notes.csv")
     today = pipeline.today_uk()
     if args.command == "dashboard":

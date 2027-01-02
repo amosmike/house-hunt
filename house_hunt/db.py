@@ -202,6 +202,9 @@ SCORE_FIELDS = [
 ]
 
 
+TOO_FAR = "too far to walk"   # left out of the lists, but still on the market and still worth comparing prices with
+IN_MARKET = f"(excluded IS NULL OR excluded = '{TOO_FAR}')"
+
 SCHOOL_FIELDS = ["primary_school", "secondary_school", "primary_results", "secondary_results", "schools", "school_notes"]
 LAND_FIELDS = ["miles", "land_score", "land_rank", "land_signals"]
 

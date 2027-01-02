@@ -291,7 +291,7 @@ def refresh(conn: sqlite3.Connection, cfg: dict, pause: float = PAUSE_S, session
     places = (cfg.get("travel") or {}).get("places") or []
     rows = [dict(r) for r in conn.execute(
         "SELECT id, lat, lon, postcode, around_key, travel_key FROM listings WHERE channel IN ('buy', 'land') "
-        "AND status = 'active' AND excluded IS NULL AND lat IS NOT NULL AND lon IS NOT NULL")]
+        f"AND status = 'active' AND {db.IN_MARKET} AND lat IS NOT NULL AND lon IS NOT NULL")]
     done = {"around": 0, "travel": 0}
 
     for r in rows:

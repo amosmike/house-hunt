@@ -1073,3 +1073,22 @@ def test_a_plan_is_read_once_and_the_listings_own_size_wins(tmp_path):
     assert tuple(conn.execute("SELECT size_sqm, size_from FROM listings").fetchone()) == (82.0, "floor plan")
     db.apply_detail(conn, 7, {**detail, "size_sqm": 90}, "2026-12-31")
     assert tuple(conn.execute("SELECT size_sqm, size_from FROM listings").fetchone()) == (90.0, None)
+
+
+def test_houses_too_far_to_walk_are_dropped_but_still_compared_with(tmp_path):
+    conn = db.connect(tmp_path / "t.db")
+    walks = {1: 20, 2: 36, 3: None, 4: "not looked up", 5: 35}
+    for i, walk in walks.items():
+        raw = {"id": i, "displayAddress": "Hoole", "price": {"amount": 300000}, "bedrooms": 3, "location": {"latitude": 53.19, "longitude": -2.885}}
+        db.upsert_from_search(conn, rightmove.parse_listing(raw, "buy"), "2026-12-29")
+        if walk != "not looked up":
+            conn.execute("UPDATE listings SET travel = ? WHERE id = ?", (json.dumps({"Station": {"drive": 5, "walk": walk}}), i))
+    cfg = {"buy": {**BUY_CFG, "max_walk": {"to": "Station", "minutes": 35}}, "rent": RENT_CFG, "areas": AREAS}
+    pipeline.rescore(conn, cfg, TODAY, {})
+    shown = lambda: [r["id"] for r in conn.execute("SELECT id FROM listings WHERE rank IS NOT NULL AND excluded IS NULL ORDER BY id")]
+    assert shown() == [1, 4, 5] == sorted(r["id"] for r in report.load(conn, "buy", {}))
+    assert conn.execute("SELECT on_market FROM market_snapshots WHERE channel = 'buy'").fetchone()[0] == 5
+    assert conn.execute("SELECT score, rank FROM listings WHERE id = 2").fetchone()["score"] is not None
+    del cfg["buy"]["max_walk"]
+    pipeline.rescore(conn, cfg, TODAY, {})
+    assert shown() == [1, 2, 3, 4, 5]
